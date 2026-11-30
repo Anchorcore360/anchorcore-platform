@@ -71,9 +71,10 @@ const db=window.supabase.createClient('https://qgbpotjqggeodxqcwkgj.supabase.co'
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const hasManagerRole=role=>['supervisor','manager','operations_manager'].includes(String(role||'').toLowerCase());
-let canTeam=false,canCompany=false,loadedTeam=false,loadedCompany=false,userId=null;
+let canTeam=false,canCompany=false,loadedTeam=false,loadedCompany=false,userId=null,managerName='';
+function teamDashboardTitle(){return managerName?managerName+"'s Team Dashboard":'Team Dashboard';}
 function table(head,rows){return '<table><thead><tr>'+head.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>';}
-function show(which){if(which==='team'&&!canTeam||which==='company'&&!canCompany)return;$('teamPageTitle').textContent=which==='team'?({team:'Team Dashboard',matrix:'My Team Matrix',learning:'Team Learning Matrix',needs:'Training Needs',starters:'New Starters',roles:'Job Role Matrix'})[teamView]:'Company Compliance';$('teamPanel').classList.toggle('hide',which!=='team');$('companyPanel').classList.toggle('hide',which!=='company');$('teamTab').classList.toggle('active',which==='team');$('companyTab').classList.toggle('active',which==='company');if(which==='team'&&!loadedTeam){loadedTeam=true;loadTeam().catch(fail)}if(which==='company'&&!loadedCompany){loadedCompany=true;loadCompany().catch(fail)}}
+function show(which){if(which==='team'&&!canTeam||which==='company'&&!canCompany)return;$('teamPageTitle').textContent=which==='team'?({team:teamDashboardTitle(),matrix:'My Team Matrix',learning:'Team Learning Matrix',needs:'Training Needs',starters:'New Starters',roles:'Job Role Matrix'})[teamView]:'Company Compliance';$('teamPanel').classList.toggle('hide',which!=='team');$('companyPanel').classList.toggle('hide',which!=='company');$('teamTab').classList.toggle('active',which==='team');$('companyTab').classList.toggle('active',which==='company');if(which==='team'&&!loadedTeam){loadedTeam=true;loadTeam().catch(fail)}if(which==='company'&&!loadedCompany){loadedCompany=true;loadCompany().catch(fail)}}
 function fail(e){$('error').textContent=e?.message||'Unable to load this area.';}
 async function required(query){const {data,error}=await query;if(error)throw error;return data||[];}
 let teamRows=[],teamLearning=null,teamView='team',exportRows=[],cellEvidence=[];
@@ -144,7 +145,7 @@ function renderTeam(){
  renderTeamWorkspace(rows,groups);
 }
 const teamViews=['team','matrix','learning','needs','starters','roles'];
-function setTeamView(v){if(!canTeam)return;teamView=teamViews.includes(v)?v:'team';document.body.classList.toggle('team-dashboard-mode',teamView==='team');document.body.classList.toggle('team-matrix-mode',['matrix','learning','roles'].includes(teamView));document.body.classList.toggle('team-role-mode',teamView==='roles');location.hash=teamView;document.querySelectorAll('[data-team-view]').forEach(b=>b.classList.toggle('active',b.dataset.teamView===teamView));$('teamPageTitle').textContent=({team:'Team Dashboard',matrix:'My Team Matrix',learning:'Team Learning Matrix',needs:'Training Needs',starters:'New Starters',roles:'Job Role Matrix'})[teamView];$('teamOverview').classList.toggle('hide',teamView!=='team');$('teamWork').classList.toggle('hide',teamView==='team');if(loadedTeam)renderTeam()}
+function setTeamView(v){if(!canTeam)return;teamView=teamViews.includes(v)?v:'team';document.body.classList.toggle('team-dashboard-mode',teamView==='team');document.body.classList.toggle('team-matrix-mode',['matrix','learning','roles'].includes(teamView));document.body.classList.toggle('team-role-mode',teamView==='roles');location.hash=teamView;document.querySelectorAll('[data-team-view]').forEach(b=>b.classList.toggle('active',b.dataset.teamView===teamView));$('teamPageTitle').textContent=({team:teamDashboardTitle(),matrix:'My Team Matrix',learning:'Team Learning Matrix',needs:'Training Needs',starters:'New Starters',roles:'Job Role Matrix'})[teamView];$('teamOverview').classList.toggle('hide',teamView!=='team');$('teamWork').classList.toggle('hide',teamView==='team');if(loadedTeam)renderTeam()}
 function renderTeamWorkspace(rows,groups){
  if(teamView==='team')return;
  cellEvidence=[];exportRows=[];const labels={valid:'Valid',expiring:'Expiring',expired:'Expired',missing:'Required'};
@@ -228,8 +229,9 @@ async function loadCompany(){
  try{
  const auth=await db.auth.getUser();if(!auth.data?.user)throw Error('Please sign in to the Staff Portal.');
  userId=auth.data.user.id;
- const p=await db.from('profiles').select('organisational_access_role,portal_access_role,account_status,login_enabled').eq('id',userId).single();if(p.error)throw p.error;
+ const p=await db.from('profiles').select('full_name,organisational_access_role,portal_access_role,account_status,login_enabled').eq('id',userId).single();if(p.error)throw p.error;
  if(p.data.account_status!=='active'||p.data.login_enabled===false)throw Error('Your account is not active.');
+ managerName=String(p.data.full_name||'').trim();
  const a=await db.from('portal_access').select('compliance_all').eq('user_id',userId).maybeSingle();if(a.error)throw a.error;
  const scope=await getAssigned();const role=String(p.data.organisational_access_role||p.data.portal_access_role||'').toLowerCase();canTeam=hasManagerRole(role)||(['academy','academy_staff'].includes(role)&&(scope.rel.length>0||scope.pf.length>0||scope.links.length>0));
  canCompany=a.data?.compliance_all===true;
