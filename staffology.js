@@ -5,22 +5,27 @@ const db=window.supabase?.createClient('https://qgbpotjqggeodxqcwkgj.supabase.co
 const clean=v=>String(v??'').trim().replace(/\s+/g,' ');
 const key=v=>clean(v).toLowerCase();
 const required=['my line manager','surname','forenames','job type','department'];
-let rows=[],version=0;
+let rows=[],version=0,sortKey='',sortDir=1;
+const fields={departmentFilter:'department',managerFilter:'manager',jobFilter:'job'};
+function populateFilters(){for(const [id,field] of Object.entries(fields)){const el=$(id);if(!el)continue;const old=el.value;while(el.options.length>1)el.remove(1);for(const value of [...new Set(rows.map(r=>r[field]))].sort((a,b)=>a.localeCompare(b))){const opt=document.createElement('option');opt.value=value||'__blank__';opt.textContent=value||'(Blank)';el.append(opt);}el.value=[...el.options].some(o=>o.value===old)?old:'';}}
 function render(){
  const count=(label,n)=>{const el=document.createElement('div');el.className='card';const b=document.createElement('b');b.textContent=n;el.append(b,document.createTextNode(label));return el};
  $('cards').replaceChildren(count('Report employees',rows.length),count('Missing personal email',rows.filter(r=>!r.email).length),count('Missing HR reference',rows.filter(r=>!r.ref).length),count('Missing manager',rows.filter(r=>!r.manager).length),count('Duplicate names',rows.filter(r=>r.duplicate).length));
  const q=key($('search').value),f=$('filter').value;
  const fragment=document.createDocumentFragment();
- for(const r of rows){
+ let shown=0;const ordered=sortKey?[...rows].sort((a,b)=>sortDir*String(a[sortKey]||'').localeCompare(String(b[sortKey]||''),undefined,{numeric:true,sensitivity:'base'})):rows;
+ for(const r of ordered){
+  if(Object.entries(fields).some(([id,field])=>{const v=$(id)?.value;return v&&v!==(r[field]||'__blank__');}))continue;
   if(q&&!key([r.name,r.job,r.department,r.manager].join(' ')).includes(q))continue;
   if(f==='missing'&&!r.missing.length||f==='duplicate'&&!r.duplicate)continue;
-  const tr=document.createElement('tr');
+  shown++;const tr=document.createElement('tr');
   for(const value of [r.name,r.job,r.department,r.manager,r.email?'Email supplied — verify':'Missing personal email', [...r.missing,r.duplicate?'Duplicate name':''].filter(Boolean).join('; ')||'Ready for review']){
-   const td=document.createElement('td');td.textContent=value||'—';tr.append(td);
+   const td=document.createElement('td');td.textContent=value||'—';td.title=value||'';tr.append(td);
   }
   fragment.append(tr);
  }
- $('rows').replaceChildren(fragment);
+ if(!shown){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=6;td.textContent=rows.length?'No matching records. Clear filters to see all employees.':'Upload a Staffology report to begin.';tr.append(td);fragment.append(tr);}
+ $('rows').replaceChildren(fragment);if($('visibleCount'))$('visibleCount').textContent=shown+' of '+rows.length+' employees';
 }
 async function init(){
  try{
@@ -33,6 +38,9 @@ async function init(){
  }catch(e){$('message').textContent=e.message;}
 }
 $('search').oninput=render;$('filter').onchange=render;
+for(const id of Object.keys(fields))if($(id))$(id).onchange=render;
+if($('resetFilters'))$('resetFilters').onclick=()=>{$('search').value='';$('filter').value='';for(const id of Object.keys(fields))if($(id))$(id).value='';sortKey='';sortDir=1;document.querySelectorAll('[data-sort]').forEach(b=>{b.textContent=b.textContent.replace(/[↕↑↓]$/,'↕');b.closest('th').removeAttribute('aria-sort');});render();};
+document.querySelectorAll('[data-sort]').forEach(b=>b.onclick=()=>{const field=b.dataset.sort;sortDir=sortKey===field?-sortDir:1;sortKey=field;document.querySelectorAll('[data-sort]').forEach(x=>{x.textContent=x.textContent.replace(/[↕↑↓]$/,x===b?(sortDir===1?'↑':'↓'):'↕');if(x===b)x.closest('th').setAttribute('aria-sort',sortDir===1?'ascending':'descending');else x.closest('th').removeAttribute('aria-sort');});render();});
 $('sheet').onchange=async e=>{
  const current=++version;rows=[];render();
  try{
@@ -59,7 +67,7 @@ $('sheet').onchange=async e=>{
   const counts=new Map();for(const r of rows)counts.set(key(r.name),(counts.get(key(r.name))||0)+1);
   for(const r of rows)r.duplicate=counts.get(key(r.name))>1;
   $('message').textContent=rows.length+' rows loaded for local preview. No data has been saved.';
- }catch(e){rows=[];$('message').textContent=e.message;}finally{render();}
+ }catch(e){rows=[];$('message').textContent=e.message;}finally{populateFilters();render();}
 };
 init();
 })();
