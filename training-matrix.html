@@ -152,4 +152,4 @@ matrixWrap.addEventListener('wheel',e=>{if(e.shiftKey&&e.deltaY){matrixWrap.scro
 matrixScrollX.addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='ArrowRight'){matrixScrollX.scrollLeft+=e.key==='ArrowLeft'?-120:120;e.preventDefault()}});
 
 (async()=>{try{if(await requireAccess())await load()}catch(e){document.querySelector('.content').innerHTML='<div class="error">'+esc(e.message||'Unable to load the training matrix.')+'</div>'}})();
-</script><script src="portal-navigation.js?v=20261126-matrix-fix"></script></body></html>
+</script><script src="portal-navigation.js?v=20261126-matrix-fix"></script><script src="matrix-column-filters.js?v=20261130-1"></script></body></html>
