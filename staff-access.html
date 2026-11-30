@@ -59,6 +59,19 @@ body.team-dashboard-mode #teamMembers .team-member-head,body.team-dashboard-mode
 @media(max-width:760px){body.team-dashboard-mode #teamOverview{display:block}body.team-dashboard-mode #teamOverview>.card,body.team-dashboard-mode #teamOverview .team-charts{margin:10px 0}body.team-dashboard-mode #teamOverview .team-donut-layout{flex-direction:row;justify-content:center}body.team-dashboard-mode #teamOverview #teamLegend{width:auto}body.team-dashboard-mode #teamMetrics{margin-bottom:10px}}
 </style>
 <style>body:not(.team-matrix-mode) .team-views .matrix-return{display:none!important}</style>
+<style>
+/* Keep employee rows aligned even when cells have no qualification or date. */
+#companyList .team-matrix:not(.role-ref-matrix) tbody tr,
+#teamWorkGrid .team-matrix:not(.role-ref-matrix) tbody tr:not(.matrix-group):not(.pivot-total){height:58px}
+#companyList .team-matrix:not(.role-ref-matrix) tbody td,
+#teamWorkGrid .team-matrix:not(.role-ref-matrix) tbody tr:not(.matrix-group):not(.pivot-total) td{height:58px;box-sizing:border-box;vertical-align:middle;padding:5px 7px}
+#companyList .team-matrix:not(.role-ref-matrix) tbody td:first-child,
+#companyList .team-matrix:not(.role-ref-matrix) tbody td:nth-child(2),
+#teamWorkGrid .team-matrix:not(.role-ref-matrix) tbody tr:not(.matrix-group):not(.pivot-total) td:first-child,
+#teamWorkGrid .team-matrix:not(.role-ref-matrix) tbody tr:not(.matrix-group):not(.pivot-total) td:nth-child(2),
+#teamWorkGrid .team-matrix:not(.role-ref-matrix) tbody tr:not(.matrix-group):not(.pivot-total) td:nth-child(3){white-space:nowrap;max-width:none}
+#companyList .team-matrix tbody td small,#teamWorkGrid .team-matrix tbody td small{line-height:13px;margin-top:3px}
+</style>
 </head>
 <body data-portal-nav="learner" class="team-full"><div class="shell"><aside class="sidebar portal-side"></aside><main class="main"><div class="wrap">
 <header class="team-hero"><div class="team-hero-copy"><div class="team-kicker">MY RRT · MANAGEMENT WORKSPACE</div><h1 id="teamPageTitle">Manage My Team</h1><p>Integrity <em>Breeds Trust.</em></p></div><nav class="tabs hide" id="tabs"><button class="tab" id="teamTab" type="button">My Team</button><button class="tab" id="companyTab" type="button">Company Compliance</button></nav><div class="team-hero-actions"><a href="learner-portal.html" class="team-back">← My RRT</a><button id="teamFull" type="button" class="tab">Exit full page</button></div></header><div id="loading" class="card">Checking your access…</div><div id="error" role="alert"></div>
