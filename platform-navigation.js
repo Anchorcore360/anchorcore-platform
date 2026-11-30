@@ -8,7 +8,7 @@ const academyMenu=[
 {type:'group',label:'Learning Management',icon:'course',items:[['LMS Dashboard','dashboard','academy-online-learning.html'],['Course Library','course','academy-online-learning.html?view=library'],['Assign Learning','people','academy-online-learning.html?view=assign'],['Learner Matrix','matrix','learning-matrix.html'],['Learning Needs','report','learning-matrix.html?view=needs'],['Learning Groups','people','learning-matrix.html?view=groups'],['Learning Requirements Matrix','matrix','learning-matrix.html?view=requirements'],['Certificates','award','academy-online-learning.html?view=certificates'],['LMS Reports','report','academy-online-learning.html?view=reports'],['LMS Settings','course','learning-matrix.html?view=catalogue']]},
 {type:'link',label:'Academy Online Development',icon:'course',href:'academy-online-development.html'},
 {type:'link',label:'Reports',icon:'report',href:'reports.html'},
-{type:'group',label:'Settings',icon:'user',items:[['Manage Users','user','manage-users.html'],['Integrations','course','integrations.html'],['Bulk Staff Upload','upload','bulk-people-upload.html'],['Library','course','library.html']]}
+{type:'group',label:'Settings',icon:'user',items:[['Manage Users','user','manage-users.html'],['Staffology','upload','staffology.html'],['Integrations','course','integrations.html'],['Bulk Staff Upload','upload','bulk-people-upload.html'],['Library','course','library.html']]}
 ];
 const learnerMenu=[
 {type:'link',label:'My Dashboard',icon:'dashboard',href:'learner-portal.html'},
