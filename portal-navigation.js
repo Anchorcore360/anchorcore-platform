@@ -90,21 +90,20 @@ const link=(l,i,h)=>`<a class="portal-nav-link${active(h)?' active':''}" href="$
           const checks=await Promise.all([db.from('person_relationships').select('person_id').eq('manager_profile_id',uid).eq('active',true).limit(1),db.from('profiles').select('id').or('manager_1_id.eq.'+uid+',manager_2_id.eq.'+uid+',manager_3_id.eq.'+uid).eq('account_status','active').limit(1),db.from('company_manager_links').select('company_id').eq('manager_profile_id',uid).eq('active',true).limit(1)]);
           team=checks.some(r=>!r.error&&r.data?.length>0);
         }
-        const compliance=a.data?.compliance_all===true;
+        const compliance=a.data?.compliance_all===true&&['manager','supervisor','operations_manager','academy','academy_staff','administrator'].includes(role);
         if(p.data?.account_status!=='active'||p.data?.login_enabled===false||(!team&&!compliance))return;
-        const target=team?'staff-access.html#team':'staff-access.html#company';
         const navEl=side.querySelector(':scope > .portal-nav');
-        if(navEl&&!navEl.querySelector('[data-team-nav]')&&!navEl.querySelector('a[href^="staff-access.html"]')){
-          if(team){
-            const group=document.createElement('div');group.dataset.teamNav='true';group.className='portal-nav-group rrta-team-nav'+(page==='staff-access.html'?' current':'');
-            group.innerHTML='<button type="button" class="portal-nav-parent'+(page==='staff-access.html'?' active':'')+'" aria-expanded="false">'+nav.icon('people')+'<span>Manage My Team</span><span class="portal-nav-chevron">›</span></button><template class="portal-nav-template">'+[['Team Dashboard','dashboard','team'],['My Team Matrix','matrix','matrix'],['Job Role Matrix','matrix','roles'],['Team Learning Matrix','course','learning'],['Training Needs','report','needs'],['New Starters','people','starters']].map(([l,i,h])=>link(l,i,'staff-access.html#'+h)).join('')+'</template>';
-            navEl.appendChild(group);const btn=group.querySelector('button');
-            const sync=()=>{if(open===group&&fly)fly.querySelectorAll('a').forEach(a=>a.classList.toggle('active',page==='staff-access.html'&&new URL(a.href).hash===(location.hash||'#team')))};
-            btn.onclick=e=>{e.stopPropagation();if(open===group){close();return}close();open=group;group.classList.add('open');btn.setAttribute('aria-expanded','true');fly=document.createElement('div');fly.className='portal-nav-global-flyout';fly.innerHTML=group.querySelector('template').innerHTML;document.body.appendChild(fly);const r=btn.getBoundingClientRect();fly.style.left=Math.max(8,Math.min(r.right+10,innerWidth-fly.offsetWidth-8))+'px';fly.style.top=Math.min(Math.max(8,r.top-4),Math.max(8,innerHeight-fly.offsetHeight-10))+'px';sync();fly.addEventListener('click',e=>{if(e.target.closest('a'))close()})};
-            window.addEventListener('hashchange',()=>{if(open===group)close()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&open===group){close();btn.focus()}});window.addEventListener('resize',()=>{if(open===group)close()});
-          }
-          else navEl.insertAdjacentHTML('beforeend',link('Company Compliance','people',target));
-        }if(team){const home=document.getElementById('homeTeamLink');if(home)home.hidden=false;}
+        function addGroup(key,label,icon,items){
+          if(!navEl||navEl.querySelector('[data-'+key+'-nav]'))return;
+          const g=document.createElement('div');g.setAttribute('data-'+key+'-nav','true');g.className='portal-nav-group';
+          g.innerHTML='<button type="button" class="portal-nav-parent" aria-expanded="false">'+nav.icon(icon)+'<span>'+label+'</span><span class="portal-nav-chevron">›</span></button><template class="portal-nav-template">'+items.map(([l,i,h])=>link(l,i,'staff-access.html#'+h)).join('')+'</template>';
+          navEl.appendChild(g);const btn=g.querySelector('button');
+          btn.onclick=e=>{e.stopPropagation();if(open===g){close();return}close();open=g;g.classList.add('open');btn.setAttribute('aria-expanded','true');fly=document.createElement('div');fly.className='portal-nav-global-flyout';fly.innerHTML=g.querySelector('template').innerHTML;document.body.appendChild(fly);syncNavigation();const r=btn.getBoundingClientRect();fly.style.left=Math.max(8,Math.min(r.right+10,innerWidth-fly.offsetWidth-8))+'px';fly.style.top=Math.max(8,Math.min(r.top-4,innerHeight-fly.offsetHeight-10))+'px';fly.addEventListener('click',e=>{if(e.target.closest('a'))close()});};
+        }
+        if(compliance)addGroup('company','Company Matrix','matrix',[['RRT Employee Matrix','matrix','company'],['Job Role / Contract Matrix','matrix','company-roles']]);
+        if(team)addGroup('team','Manage My Team','people',[['Team Dashboard','dashboard','team'],['My Team Matrix','matrix','matrix'],['Team Learning Matrix','course','learning'],['Training Needs','report','needs'],['New Starters','people','starters']]);
+        syncNavigation();
+        if(team){const home=document.getElementById('homeTeamLink');if(home)home.hidden=false;}
       }catch(e){console.warn('Staff access navigation unavailable',e)}
     })();
   }
