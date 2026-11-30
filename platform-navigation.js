@@ -14,7 +14,7 @@ const learnerMenu=[
 {type:'link',label:'My Dashboard',icon:'dashboard',href:'learner-portal.html'},
 {type:'link',label:'My Profile',icon:'user',href:'learner-portal.html#profile'},
 {type:'link',label:'My Qualifications & Certificates',icon:'award',href:'learner-portal.html#accreditations'},
-{type:'link',label:'My Learning',icon:'course',href:'online-learning.html'},
+{type:'link',label:'My Online Learning',icon:'course',href:'online-learning.html'},
 {type:'link',label:'Submit Evidence / Requests',icon:'request',href:'learner-portal.html#requests'},
 {type:'link',label:'My QR Card',icon:'qr',href:'learner-portal.html#qr'}
 ];
