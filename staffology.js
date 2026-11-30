@@ -61,13 +61,23 @@ $('sheet').onchange=async e=>{
   rows=found.grid.slice(found.index+1).filter(row=>row.some(v=>clean(v))).map(row=>{
    const first=get(row,'forenames'),last=get(row,'surname'),job=get(row,'job type'),department=get(row,'department'),manager=get(row,'my line manager'),email=get(row,'personal email','personal email address'),ref=get(row,'employee reference','employee reference number','employee number','employee id');
    const missing=[];if(!first||!last)missing.push('Name incomplete');if(!job)missing.push('HR title missing');if(!department)missing.push('Department missing');if(!manager)missing.push('Manager missing');if(!ref)missing.push('HR reference missing');if(!email)missing.push('Personal email missing');else if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))missing.push('Invalid email');
-   return {name:clean(first+' '+last),job,department,manager,email,ref,missing};
+   return {name:clean(first+' '+last),first,last,job,department,manager,email,ref,missing};
   });
   if(!rows.length)throw Error('No employee rows found.');
   const counts=new Map();for(const r of rows)counts.set(key(r.name),(counts.get(key(r.name))||0)+1);
   for(const r of rows)r.duplicate=counts.get(key(r.name))>1;
   $('message').textContent=rows.length+' rows loaded for local preview. No data has been saved.';
- }catch(e){rows=[];$('message').textContent=e.message;}finally{populateFilters();render();}
+ }catch(e){rows=[];$('message').textContent=e.message;}finally{populateFilters();render();if(apply)apply.disabled=!rows.length;}
 };
+
+const apply=document.querySelector('.bottom button');
+const norm=v=>key(v).normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,'');
+const possible=(r,p)=>{const a=norm(r.name),b=norm(p.full_name);if(a===b)return true;const f=norm(p.forename||String(p.full_name||'').split(' ')[0]),l=norm(p.surname||String(p.full_name||'').split(' ').pop());return l===norm(r.last)&&(f.startsWith(norm(r.first))||norm(r.first).startsWith(f)||f[0]===norm(r.first)[0]);};
+async function existingPeople(){let all=[];for(let start=0;;start+=500){const {data,error}=await db.from('people').select('id,full_name,forename,surname,profile_id').order('id').range(start,start+499);if(error)throw error;all.push(...data);if(data.length<500)return all;}}
+async function prepare(){const people=await existingPeople();return rows.map(r=>({r,match:people.some(p=>possible(r,p)),duplicate:rows.some(s=>s!==r&&possible(r,{full_name:s.name,forename:s.first,surname:s.last}))}));}
+apply.textContent='Add new employees';
+apply.onclick=async()=>{apply.disabled=true;try{const access=await db.rpc('can_manage_academy',{uid:(await db.auth.getUser()).data.user?.id});if(access.error||access.data!==true)throw Error('Academy access required.');const plan=await prepare();const ready=plan.filter(x=>!x.match&&!x.duplicate&&x.r.first&&x.r.last);const skipped=plan.length-ready.length;if(!ready.length){$('message').textContent='No new employees to add. '+skipped+' existing, possible duplicate or incomplete records skipped.';return;}if(!confirm('Add '+ready.length+' new employee records? '+skipped+' existing, possible duplicate or incomplete records will be skipped. No logins will be created.'))return;const {data,error}=await db.rpc('staffology_add_new_people',{records:ready.map(({r})=>({first:r.first,last:r.last,job:r.job,department:r.department,manager:r.manager}))});if(error)throw error;$('message').textContent='Added '+data.inserted+' new employee records; '+(skipped+data.skipped)+' skipped. Existing records untouched. No logins created.';}catch(e){$('message').textContent='Import failed: '+e.message;}finally{apply.disabled=!rows.length;}};
+$('sheet').addEventListener('change',()=>{apply.disabled=true;});
+
 init();
 })();
