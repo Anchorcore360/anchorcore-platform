@@ -28,10 +28,12 @@
 </style>
 <style>
 .login-form .password-field{position:relative;display:block}
-.login-form .password-field input{box-sizing:border-box;padding-right:84px}
+.login-form .password-field input{box-sizing:border-box;padding-right:58px}
 .login-form .password-field::before{z-index:1;pointer-events:none}
-.login-form .password-field .password-toggle{position:absolute;right:9px;top:50%;transform:translateY(-50%);width:62px;height:34px;margin:0;padding:0 6px;border:1px solid #8290a0;border-radius:6px;background:#25303c;color:#fff;font-size:12px;font-weight:700;line-height:1;box-shadow:none;white-space:nowrap;cursor:pointer;z-index:2}
-.login-form .password-field .password-toggle:hover{background:#394858;filter:none}
+.login-form .password-field .password-toggle{position:absolute;right:9px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:38px;height:38px;margin:0;padding:0;border:0;border-radius:6px;background:transparent;color:#6b7a89;font-size:12px;font-weight:700;line-height:1;box-shadow:none;white-space:nowrap;cursor:pointer;z-index:2}
+.login-form .password-field .password-toggle:hover{background:#8391a022;filter:none;color:#b20f22}
+.login-form .password-field .password-eye-slash{display:none}
+.login-form .password-field .password-toggle[aria-pressed="true"] .password-eye-slash{display:block}
 .login-form .password-field .password-toggle:focus-visible{outline:2px solid #ff4051;outline-offset:2px}
 .login-form .password-field input::-ms-reveal{display:none}
 </style></head>
@@ -61,7 +63,7 @@
         <p class="sub">Use your Rapid Response account to access your permitted portals.</p>
         <form id="platformLoginForm" class="login-form">
           <label>Email address<div class="field email-field"><input id="platformEmail" type="email" autocomplete="username" placeholder="Enter your email address" required></div></label>
-          <label>Password<div class="field password-field"><input id="platformPassword" type="password" autocomplete="current-password" placeholder="Enter your password" required><button id="togglePlatformPassword" type="button" aria-label="Show password" aria-pressed="false" class="password-toggle" aria-controls="platformPassword">Show</button></div></label>
+          <label>Password<div class="field password-field"><input id="platformPassword" type="password" autocomplete="current-password" placeholder="Enter your password" required><button id="togglePlatformPassword" type="button" aria-label="Show password" aria-pressed="false" class="password-toggle" aria-controls="platformPassword" title="Show password"><svg class="password-eye" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="password-eye-slash" d="M3 3 21 21"/></svg></button></div></label>
           <button id="platformLoginButton" type="submit">Sign in to platform →</button>
         </form>
         <div id="loginError" class="login-error hidden" role="alert"></div>
@@ -126,7 +128,7 @@ platformLoginForm.addEventListener('submit',async function(e){
   }finally{platformLoginButton.disabled=false;platformLoginButton.textContent='Sign in to platform →';}
 });
 document.getElementById('togglePlatformPassword').addEventListener('click',function(){
- const shown=platformPassword.type==='text';platformPassword.type=shown?'password':'text';this.textContent=shown?'Show':'Hide';this.setAttribute('aria-label',shown?'Show password':'Hide password');this.setAttribute('aria-pressed',String(!shown));
+ const shown=platformPassword.type==='text';platformPassword.type=shown?'password':'text';this.title=shown?'Show password':'Hide password';this.setAttribute('aria-label',shown?'Show password':'Hide password');this.setAttribute('aria-pressed',String(!shown));
 });
 signOutBtn.onclick=async function(){await db.auth.signOut();workspaceZone.classList.add('hidden');sessionBox.classList.add('hidden');loginZone.classList.remove('hidden');platformPassword.value='';};
 (async function(){const result=await db.auth.getUser();if(result.data?.user){try{await loadAccess(result.data.user)}catch(_){await db.auth.signOut();}}})();
