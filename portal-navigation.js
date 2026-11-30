@@ -54,7 +54,26 @@
     const source=document.getElementById('headerUser');if(source)new MutationObserver(update).observe(source,{childList:true,characterData:true,subtree:true});
     (async()=>{for(let n=0;n<40&&!window.supabase?.createClient;n++)await new Promise(resolve=>setTimeout(resolve,150));if(!window.supabase?.createClient||!user.isConnected)return;try{const client=window.__rrtaNavDb||(window.__rrtaNavDb=window.supabase.createClient('https://qgbpotjqggeodxqcwkgj.supabase.co','sb_publishable_J1yPM1Hi7INCX2m7rp3PdA_JdQ46FRS'));const auth=await client.auth.getUser();if(!auth.data?.user)return;const result=await client.from('profiles').select('full_name,organisational_access_role,portal_access_role').eq('id',auth.data.user.id).maybeSingle();if(result.error||!result.data||!user.isConnected)return;user.querySelector('strong').textContent=result.data.full_name||'Signed in';const role=result.data.organisational_access_role||result.data.portal_access_role;user.querySelector('span').textContent=role?role.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'Training & Compliance'}catch(e){console.warn('Account display unavailable',e)}})();
   }
-  function boot(){if(currentPage==='training-matrix.html'){document.documentElement.classList.remove('rrta-nav-pending');document.documentElement.classList.add('rrta-nav-ready');return true}const nav=window.RRTAPlatformNavigation;if(!nav)return false;addSharedPolish();const type=document.body.dataset.portalNav||((location.pathname||'').toLowerCase().includes('learner')?'learner':'academy');document.body.dataset.portalNav=type;const side=ensureSide(type);if(!side)return false;side.classList.add('portal-side');const shell=side.closest('.shell,.portal-shell,.rrta-generated-shell');shell?.classList.add('portal-shell-standard');brand(side,type);const current=new URL(location.href),page=(current.pathname.split('/').pop()||'').toLowerCase();const active=href=>{const u=new URL(href,location.href),p=(u.pathname.split('/').pop()||'').toLowerCase();if(page!==p||![...u.searchParams].every(([k,v])=>current.searchParams.get(k)===v))return false;if(['academy-online-learning.html','learning-matrix.html'].includes(p)&&!u.searchParams.has('view')&&current.searchParams.has('view'))return false;if(p==='manage-people.html'&&!u.searchParams.has('status')&&current.searchParams.has('status'))return false;if(!u.hash)return !current.hash||current.hash==='#overview';return u.hash===current.hash};const link=(l,i,h)=>`<a class="portal-nav-link${active(h)?' active':''}" href="${h}">${nav.icon(i)}<span>${l}</span></a>`;const html=nav.menus[type].map(x=>x.type==='section'?`<div class="portal-nav-label">${x.label}</div>`:x.type==='link'?link(x.label,x.icon,x.href):x.type==='group'?`<div class="portal-nav-group${x.items.some(z=>active(z[2]))?' current':''}"><button class="portal-nav-parent${x.items.some(z=>active(z[2]))?' active':''}" type="button">${nav.icon(x.icon)}<span>${x.label}</span><span class="portal-nav-chevron">›</span></button><template class="portal-nav-template">${x.items.map(z=>link(z[0],z[1],z[2])).join('')}</template></div>`:'').join('');side.querySelectorAll(':scope > .portal-nav,:scope > .portal-nav-label,:scope > .portal-nav-group,:scope > .rrta-account-panel,:scope > .rrta-shared-brand').forEach(n=>n.remove());const wrap=document.createElement('div');wrap.innerHTML=`<div class="portal-nav-label">${type==='academy'?'Training & Compliance':'RRT Learner Portal'}</div><nav class="portal-nav">${html}</nav>`;let spacer=side.querySelector(':scope > .spacer');if(!spacer){spacer=document.createElement('div');spacer.className='spacer';side.appendChild(spacer)}while(wrap.firstChild)side.insertBefore(wrap.firstChild,spacer);let fly=null,open=null;const close=()=>{fly?.remove();fly=null;open?.classList.remove('open');open?.querySelector('[aria-expanded]')?.setAttribute('aria-expanded','false');open=null};side.querySelectorAll('.portal-nav-parent').forEach(btn=>btn.onclick=e=>{e.stopPropagation();const g=btn.closest('.portal-nav-group');if(open===g)return close();close();g.classList.add('open');open=g;fly=document.createElement('div');fly.className='portal-nav-global-flyout';fly.innerHTML=g.querySelector('.portal-nav-template').innerHTML;document.body.appendChild(fly);const r=btn.getBoundingClientRect();fly.style.left=(r.right+10)+'px';fly.style.top=Math.min(r.top-4,Math.max(10,innerHeight-fly.offsetHeight-10))+'px'});document.addEventListener('click',e=>{if(!e.target.closest('.portal-nav-global-flyout')&&!e.target.closest('.portal-nav-group'))close()},{once:false});account(side);if(type==='academy')compactAcademyHeader(side);
+  function boot(){if(currentPage==='training-matrix.html'){document.documentElement.classList.remove('rrta-nav-pending');document.documentElement.classList.add('rrta-nav-ready');return true}const nav=window.RRTAPlatformNavigation;if(!nav)return false;addSharedPolish();const type=document.body.dataset.portalNav||((location.pathname||'').toLowerCase().includes('learner')?'learner':'academy');document.body.dataset.portalNav=type;const side=ensureSide(type);if(!side)return false;side.classList.add('portal-side');const shell=side.closest('.shell,.portal-shell,.rrta-generated-shell');shell?.classList.add('portal-shell-standard');brand(side,type);const page=(location.pathname.split('/').pop()||'').toLowerCase();
+const active=href=>{
+ const current=new URL(location.href),u=new URL(href,location.href);
+ const p=(u.pathname.split('/').pop()||'').toLowerCase();
+ const actual=(current.pathname.split('/').pop()||'').toLowerCase();
+ if(p!==actual){
+  const aliases={'learner-profile.html':'manage-people.html','add-person.html':'manage-people.html','compliance-operatives.html':'compliance.html'};
+  return aliases[actual]===p&&!u.search&&!u.hash;
+ }
+ const defaults={'academy-online-learning.html':{view:'dashboard'},'learning-matrix.html':{view:'matrix'},'training-matrix.html':{view:'rrt'},'manage-people.html':{status:'active'}};
+ for(const [k,v] of Object.entries(defaults[p]||{})){if((u.searchParams.get(k)||v)!==(current.searchParams.get(k)||v))return false;}
+ for(const [k,v] of u.searchParams){if(current.searchParams.get(k)!==v&&!(k in (defaults[p]||{})))return false;}
+ if(p==='learner-portal.html'){
+  const normalize=h=>({'#overview':'','#compliance':'#accreditations','#training-needs':'#accreditations','#certificates':'#accreditations','#evidence':'#requests'}[h]??h);
+  return normalize(u.hash)===normalize(current.hash);
+ }
+ if(p==='staff-access.html')return (u.hash||'#team')===(current.hash||'#team');
+ return !u.hash||u.hash===current.hash;
+};
+const link=(l,i,h)=>`<a class="portal-nav-link${active(h)?' active':''}" href="${h}"${active(h)?' aria-current="page"':''}>${nav.icon(i)}<span>${l}</span></a>`;const html=nav.menus[type].map(x=>x.type==='section'?`<div class="portal-nav-label">${x.label}</div>`:x.type==='link'?link(x.label,x.icon,x.href):x.type==='group'?`<div class="portal-nav-group${x.items.some(z=>active(z[2]))?' current':''}"><button class="portal-nav-parent${x.items.some(z=>active(z[2]))?' active':''}" type="button">${nav.icon(x.icon)}<span>${x.label}</span><span class="portal-nav-chevron">›</span></button><template class="portal-nav-template">${x.items.map(z=>link(z[0],z[1],z[2])).join('')}</template></div>`:'').join('');side.querySelectorAll(':scope > .portal-nav,:scope > .portal-nav-label,:scope > .portal-nav-group,:scope > .rrta-account-panel,:scope > .rrta-shared-brand').forEach(n=>n.remove());const wrap=document.createElement('div');wrap.innerHTML=`<div class="portal-nav-label">${type==='academy'?'Training & Compliance':'RRT Learner Portal'}</div><nav class="portal-nav">${html}</nav>`;let spacer=side.querySelector(':scope > .spacer');if(!spacer){spacer=document.createElement('div');spacer.className='spacer';side.appendChild(spacer)}while(wrap.firstChild)side.insertBefore(wrap.firstChild,spacer);let fly=null,open=null;const close=()=>{fly?.remove();fly=null;open?.classList.remove('open');open?.querySelector('[aria-expanded]')?.setAttribute('aria-expanded','false');open=null};side.querySelectorAll('.portal-nav-parent').forEach(btn=>btn.onclick=e=>{e.stopPropagation();const g=btn.closest('.portal-nav-group');if(open===g)return close();close();g.classList.add('open');open=g;btn.setAttribute('aria-expanded','true');fly=document.createElement('div');fly.className='portal-nav-global-flyout';fly.innerHTML=g.querySelector('.portal-nav-template').innerHTML;document.body.appendChild(fly);syncNavigation();const r=btn.getBoundingClientRect();fly.style.left=Math.max(8,Math.min(r.right+10,innerWidth-fly.offsetWidth-8))+'px';fly.style.top=Math.max(8,Math.min(r.top-4,innerHeight-fly.offsetHeight-10))+'px'});document.addEventListener('click',e=>{if(!e.target.closest('.portal-nav-global-flyout')&&!e.target.closest('.portal-nav-group'))close()},{once:false});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&open){const btn=open.querySelector('.portal-nav-parent');close();btn?.focus()}});window.addEventListener('resize',close);account(side);if(type==='academy')compactAcademyHeader(side);
   if(type==='learner'){
     // The Staff Access entry is granted by role or the independent RRT compliance permission.
     // This is navigation only: database RLS and the destination page enforce access.
@@ -89,19 +108,28 @@
       }catch(e){console.warn('Staff access navigation unavailable',e)}
     })();
   }
-  if(type==='learner'&&page==='learner-portal.html'){
-    const syncLearnerActive=()=>{
-      const hash=location.hash||'';
-      side.querySelectorAll('.portal-nav-link').forEach(a=>{
-        const u=new URL(a.getAttribute('href'),location.href);
-        const p=(u.pathname.split('/').pop()||'').toLowerCase();
-        const wanted=u.hash||'';
-        a.classList.toggle('active',p==='learner-portal.html'&&wanted===hash);
-      });
-    };
-    syncLearnerActive();
-    window.addEventListener('hashchange',syncLearnerActive);
+  function syncNavigation(){
+    const mark=a=>{const yes=active(a.getAttribute('href'));a.classList.toggle('active',yes);if(yes)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');return yes};
+    side.querySelectorAll('.portal-nav-link').forEach(mark);
+    side.querySelectorAll('.portal-nav-group').forEach(g=>{
+      const t=g.querySelector('template'),links=t?[...t.content.querySelectorAll('a')]:[];
+      const flags=links.map(mark);
+      const yes=flags.some(Boolean);
+      g.classList.toggle('current',yes);
+      g.querySelector('.portal-nav-parent')?.classList.toggle('active',yes);
+    });
+    if(fly)fly.querySelectorAll('.portal-nav-link').forEach(mark);
   }
+  syncNavigation();
+  window.addEventListener('hashchange',syncNavigation);
+  window.addEventListener('popstate',syncNavigation);
+  window.addEventListener('pageshow',syncNavigation);
+  for(const method of ['pushState','replaceState']){
+    const original=history[method];
+    history[method]=function(...args){const result=original.apply(this,args);syncNavigation();return result};
+  }
+  const navRoot=side.querySelector('.portal-nav');
+  if(navRoot)new MutationObserver(syncNavigation).observe(navRoot,{childList:true,subtree:true});
   document.documentElement.classList.remove('rrta-nav-pending');document.documentElement.classList.add('rrta-nav-ready');return true}
   function start(){if(boot())return;let tries=0;const t=setInterval(()=>{tries++;if(boot()||tries>40)clearInterval(t)},100)}
   if(window.RRTAPlatformNavigation)start();else{const s=document.createElement('script');s.src='platform-navigation.js?v=20261127-lms1';s.onload=start;document.head.appendChild(s)}
