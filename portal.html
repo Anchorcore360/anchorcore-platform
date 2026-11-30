@@ -26,7 +26,15 @@
 @media(max-width:620px){.page{background-position:63% center;background-attachment:scroll}.login-stage{padding:20px;gap:26px}.brand-panel{min-height:0}.group-lockup{width:min(265px,72vw)}.hero{margin:80px 0 0}.hero h1{font-size:52px}.hero p{font-size:14px}.brand-strip{grid-template-columns:1fr;gap:9px}.brand-card{aspect-ratio:3/1}.brand-card img{object-position:center}.values{margin-top:24px;gap:12px;font-size:8px}.values span+span:before{margin-right:12px}.login-card{padding:25px 21px}.workspace{padding:80px 18px 30px}}
 @media(max-width:620px){.login-stage{display:flex;flex-direction:column}.login-shell{order:-1;width:100%;margin:12px 0}.brand-panel .hero{margin-top:16px}.hero h1{font-size:32px}.brand-strip,.values{display:none}.login-form input{font-size:16px}.login-form button{min-height:44px}}
 </style>
-</head>
+<style>
+.login-form .password-field{position:relative;display:block}
+.login-form .password-field input{box-sizing:border-box;padding-right:84px}
+.login-form .password-field::before{z-index:1;pointer-events:none}
+.login-form .password-field .password-toggle{position:absolute;right:9px;top:50%;transform:translateY(-50%);width:62px;height:34px;margin:0;padding:0 6px;border:1px solid #8290a0;border-radius:6px;background:#25303c;color:#fff;font-size:12px;font-weight:700;line-height:1;box-shadow:none;white-space:nowrap;cursor:pointer;z-index:2}
+.login-form .password-field .password-toggle:hover{background:#394858;filter:none}
+.login-form .password-field .password-toggle:focus-visible{outline:2px solid #ff4051;outline-offset:2px}
+.login-form .password-field input::-ms-reveal{display:none}
+</style></head>
 <body>
 <main class="page">
   <div id="sessionBox" class="session hidden"><div><strong id="sessionName">Signed In</strong><span id="sessionRole">Platform Access</span></div><button id="signOutBtn" type="button">Sign Out</button></div>
@@ -53,7 +61,7 @@
         <p class="sub">Use your Rapid Response account to access your permitted portals.</p>
         <form id="platformLoginForm" class="login-form">
           <label>Email address<div class="field email-field"><input id="platformEmail" type="email" autocomplete="username" placeholder="Enter your email address" required></div></label>
-          <label>Password<div class="field password-field"><input id="platformPassword" type="password" autocomplete="current-password" placeholder="Enter your password" required><button id="togglePlatformPassword" type="button" aria-label="Show password" aria-pressed="false" style="margin-left:8px;padding:9px 12px;border:1px solid #6b7789;background:#25303c;color:#fff;border-radius:7px;cursor:pointer;white-space:nowrap;font-size:12px">Show</button></div></label>
+          <label>Password<div class="field password-field"><input id="platformPassword" type="password" autocomplete="current-password" placeholder="Enter your password" required><button id="togglePlatformPassword" type="button" aria-label="Show password" aria-pressed="false" class="password-toggle" aria-controls="platformPassword">Show</button></div></label>
           <button id="platformLoginButton" type="submit">Sign in to platform →</button>
         </form>
         <div id="loginError" class="login-error hidden" role="alert"></div>
