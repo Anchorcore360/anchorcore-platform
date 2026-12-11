@@ -1,0 +1,10 @@
+{
+  "name": "rrta-learning-platform",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.*"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^10.0.0"
+  }
+}
