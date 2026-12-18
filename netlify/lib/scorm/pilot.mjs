@@ -16,6 +16,7 @@
 //  * The learner identity is synthetic. Results are stored only in the pilot
 //    tables, never in Supabase learning records, certificates or the matrix.
 import { createHash, randomBytes } from 'node:crypto';
+import { demoSlot, demoLearnerId, isDemoAttempt } from './demo-identity.mjs';
 import { analysePackage } from './manifest.mjs';
 import { readEntry, LIMITS } from './zip.mjs';
 import { HttpError, PACKAGE_BUCKET } from './service.mjs';
@@ -155,7 +156,7 @@ export function attemptSummary(a) {
   return { id: a.id, attempt_no: a.attempt_no, is_pilot: true, official: false, synthetic_learner_id: a.synthetic_learner_id, synthetic_learner_name: a.synthetic_learner_name, lesson_status: a.lesson_status, score_raw: a.score_raw, lesson_location: a.lesson_location, exit_mode: a.exit_mode, total_time: a.total_time, has_suspend_data: (a.cmi_values || []).some(([k, v]) => k === 'cmi.suspend_data' && v), suspend_data_bytes: ((a.cmi_values || []).find(([k]) => k === 'cmi.suspend_data')?.[1] || '').length, interactions_recorded: (a.interactions || []).reduce((n, s) => n + (s.values?.length || 0), 0), session_count: a.session_count, commit_count: a.commit_count, closed: a.closed, started_at: a.started_at, updated_at: a.updated_at, finished_at: a.finished_at };
 }
 
-export async function createPilotSession({ sb, store, contentStore, repo, user, pkg, appOrigin, sandboxOrigin = null, now = () => Date.now() }) {
+export async function createPilotSession({ sb, store, contentStore, repo, user, pkg, appOrigin, sandboxOrigin = null, demoAttemptId = null, now = () => Date.now() }) {
   if (!UUID.test(pkg || '')) throw new HttpError(400, 'invalid_package', 'Invalid package reference.');
   const status = await store.get(`${user.id}/${pkg}`, { type: 'json' }).catch(() => null);
   if (!status) throw new HttpError(404, 'not_found', 'No validated package with that reference exists in your private staging folder.');
@@ -173,9 +174,16 @@ export async function createPilotSession({ sb, store, contentStore, repo, user, 
     allowed = allowedOriginsFor({ supplier, origins: await repo.listOrigins(record.supplier_id) });
   }
   const attempts = await repo.listAttempts(user.id, pkg);
-  let attempt = attempts[0];
-  if (!attempt || attempt.closed) {
-    attempt = await repo.createAttempt({ owner_id: user.id, package_id: pkg, attempt_no: (attempt?.attempt_no || 0) + 1, synthetic_learner_id: syntheticId(), synthetic_learner_name: SYNTHETIC_NAME });
+  let attempt;
+  if (demoAttemptId!==null) {
+    if(!Number.isSafeInteger(demoAttemptId)||demoAttemptId<1||demoAttemptId>2147483647)throw new HttpError(400,'invalid_assignment','Choose a valid pilot assignment.');
+    attempt=await repo.getAttempt(demoAttemptId);
+    const slot=demoSlot(attempt?.synthetic_learner_id);
+    if(!attempt||!slot||attempt.owner_id!==user.id||attempt.package_id!==pkg||attempt.is_pilot!==true||attempt.synthetic_learner_id!==demoLearnerId(user.id,pkg,status.sha256,slot))throw new HttpError(404,'assignment_not_found','Pilot assignment not found for this validated package.');
+    if(attempt.closed)throw new HttpError(409,'assignment_finished','This test assignment has finished. Open its saved result in the pilot matrix.');
+  } else {
+    attempt=attempts.find(a=>!isDemoAttempt(a));
+    if (!attempt || attempt.closed) attempt=await repo.createAttempt({owner_id:user.id,package_id:pkg,attempt_no:(attempts[0]?.attempt_no||0)+1,synthetic_learner_id:syntheticId(),synthetic_learner_name:SYNTHETIC_NAME});
   }
   attempt = await repo.updateAttempt(attempt.id, { session_count: (attempt.session_count || 0) + 1 });
   const token = b64url(32), nonce = b64url(24);
@@ -337,7 +345,7 @@ export async function pilotOverview({ repo, user, pkg, token, now = () => Date.n
 
 export async function resetPilot({ repo, user, pkg }) {
   if (!UUID.test(pkg || '')) throw new HttpError(400, 'invalid_package', 'Invalid package reference.');
-  await repo.closeOpenAttempts(user.id, pkg);
+  for(const attempt of await repo.listAttempts(user.id,pkg))if(!attempt.closed&&!isDemoAttempt(attempt))await repo.updateAttempt(attempt.id,{closed:true});
   await repo.audit(user.id, 'pilot_attempt_reset', 'package', pkg, {});
   return { ok: true };
 }

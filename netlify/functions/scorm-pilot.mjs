@@ -23,5 +23,5 @@ export default (req) => pilotHandler({
   previewSandbox
 })(req);
 
-export const config = { path: ['/api/scorm/pilot/session', '/api/scorm/pilot/commit', '/api/scorm/pilot/attempts', '/api/scorm/pilot/reset', '/api/scorm/pilot/evidence', '/api/scorm/pilot/evidence/file', '/api/scorm/pilot/content/*', '/api/scorm/pilot/csp-report/*'] };
+export const config = { path: ['/api/scorm/pilot/demo','/api/scorm/pilot/session', '/api/scorm/pilot/commit', '/api/scorm/pilot/attempts', '/api/scorm/pilot/reset', '/api/scorm/pilot/evidence', '/api/scorm/pilot/evidence/file', '/api/scorm/pilot/content/*', '/api/scorm/pilot/csp-report/*'] };
 

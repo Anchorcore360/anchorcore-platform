@@ -535,7 +535,7 @@ test('separate-origin mode serves content only on the sandbox host and allows sa
 });
 
 test('regression: SCORM pages parse and keep the existing preview, upload and validation routes', () => {
-  for (const f of ['scorm-review.html', 'scorm-pilot.html', 'scorm-manage.html', 'scorm-suppliers.html', 'scorm-upload.html', 'scorm-preview.html']) {
+  for (const f of ['learning-matrix-pilot.html', 'scorm-review.html', 'scorm-pilot.html', 'scorm-manage.html', 'scorm-suppliers.html', 'scorm-upload.html', 'scorm-preview.html']) {
     const html = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
     for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) assert.doesNotThrow(() => new Function(m[1]), f);
   }

@@ -45,3 +45,42 @@ test('reject cross-origin, unauthenticated, other owner, wrong package, unconfir
   await h.repo.updateSupplier(supplier.id,{status:'suspended'});assert.equal((await request('POST',undefined,file)).status,409);
   assert.equal(h.evidenceStore.m.size,0);
 });
+
+test('demo assignment matrix: real saved pilot pass and attached PDF appear only under the assigned synthetic operative',async()=>{
+ const {buildZip}=await import('./helpers/zip-writer.mjs');
+ const {syntheticScoFiles}=await import('./fixtures/scorm12-synthetic-sco.mjs');
+ const {seedValidated}=await import('./helpers/pilot-harness.mjs');
+ const pair={appOrigin:APP,sandboxOrigin:'https://sandbox.rrta-test.co.uk'};
+ const h=harness({previewSandbox:pair});
+ const zip=buildZip(syntheticScoFiles());h.zips[USER+'/'+PKG+'.zip']=zip;
+ await seedValidated(h.store,USER,PKG,zip);
+ const status=await h.store.get(USER+'/'+PKG,{type:'json'});
+ // The supplier evidence fixture uses the original course title.
+ status.report.title=COURSE;await h.store.setJSON(USER+'/'+PKG,status);
+ const supplier=await h.repo.createSupplier({name:'ProTrainings',status:'sample_pilot'});
+ await h.repo.upsertPackage({package_id:PKG,owner_id:USER,sha256:status.sha256,supplier_id:supplier.id,display_name:COURSE});
+ const route='/api/scorm/pilot/demo';
+ const matrix=async()=>{const r=await h.call('GET',route);assert.equal(r.status,200,JSON.stringify(r.data));return r.data};
+ assert.equal((await matrix()).assignments.length,0);
+ const assign=async operative=>h.call('POST',route,{package:PKG,operative});
+ assert.equal((await assign('employee-real')).status,400);
+ const a=(await assign('01')).data.assignment,b=(await assign('02')).data.assignment;
+ assert.match(a.synthetic_learner_id,/^PILOT-D01[A-F0-9]{20}$/);assert.notEqual(a.id,b.id);
+ assert.equal((await assign('01')).data.assignment.id,a.id);
+ assert.equal((await matrix()).assignments.length,2);
+ assert.equal((await h.call('POST',route,{package:PKG,operative:'03'},{token:'t2'})).status,409);
+ assert.equal((await h.call('POST',route,{package:PKG,operative:'03'},{headers:{origin:'https://outside.test'}})).status,403);
+ const ordinary=await h.call('POST','/api/scorm/pilot/session',{package:PKG});assert.notEqual(ordinary.data.attempt.id,a.id);
+ const launch=await h.call('POST','/api/scorm/pilot/session',{package:PKG,demo_attempt:a.id});assert.equal(launch.status,200,JSON.stringify(launch.data));assert.equal(launch.data.attempt.id,a.id);
+ assert.equal((await h.call('POST','/api/scorm/pilot/reset',{package:PKG})).status,200);
+ assert.equal((await h.repo.getAttempt(a.id)).closed,false,'ordinary reset does not close demo assignment');
+ const pass=await h.call('POST','/api/scorm/pilot/commit',{token:launch.data.token,message:{type:'commit',seq:1,values:[['cmi.core.lesson_status','passed'],['cmi.core.score.raw','91']]}});
+ assert.equal(pass.status,200);let m=await matrix();assert.equal(m.assignments.find(x=>x.operative==='01').passed,true);assert.equal(m.assignments.find(x=>x.operative==='02').passed,false);
+ const evidence='/api/scorm/pilot/evidence?package='+PKG+'&attempt='+a.id;
+ const stored=await h.handle(new Request(APP+evidence,{method:'POST',headers:{authorization:'Bearer t1','content-type':'application/pdf','x-rrta-pilot-only':'confirmed'},body:pdf(SAMPLE)}));
+ assert.equal(stored.status,200,await stored.clone().text());m=await matrix();
+ assert.equal(m.official,false);assert.equal(m.assignments.find(x=>x.operative==='01').certificate.number,'123456789012345');assert.equal(m.assignments.find(x=>x.operative==='02').certificate,null);
+ const other=await h.call('GET',route,null,{token:'t2'});assert.equal(other.data.assignments.length,0);
+ assert.equal((await harness().call('GET',route)).status,403);
+ assert.ok(h.sb.calls.every(c=>['list','download'].includes(c[0])),'no live Supabase writes');
+});
