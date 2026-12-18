@@ -18,7 +18,7 @@ code{font-size:12px;word-break:break-all}
 </style></head>
 <body><header><strong>RRTA Academy · SCORM package management</strong></header>
 <main>
-<p class="row"><a href="scorm-review.html">← Staged courses</a><a href="scorm-suppliers.html">Suppliers &amp; approved origins →</a></p>
+<p class="row"><a href="academy-online-learning.html?view=library">← Course Library</a><a href="scorm-review.html">← Staged courses</a><a href="scorm-suppliers.html">Suppliers &amp; approved origins →</a></p>
 <h1>Staged package management</h1>
 <p class="muted">Academy administrators only. Rename, archive and pilot staged SCORM packages. Nothing on this page publishes a course, assigns learners or writes results, certificates or matrix records.</p>
 <p class="row"><label><input type="checkbox" id="showArchived"> Show archived packages</label></p>
@@ -100,14 +100,14 @@ function card(p){
   var dup=p.duplicates.length?el('p',{class:'muted',text:'Identical ZIP (same SHA-256 fingerprint '+p.fingerprint+'…) also staged as: '+p.duplicates.map(function(d){return d.mine?(d.display_name||d.package)+(d.archived?' (archived)':''):'a package in another administrator\'s folder'}).join('; ')+'. Archive the copies you do not need.'}):null;
   var pl=p.pilot.latest;
   var pilotInfo=el('p',{class:'muted',text:pl?'Pilot attempt '+pl.attempt_no+': '+pl.lesson_status+(pl.score_raw?' · score '+pl.score_raw:'')+' · '+(pl.closed?'finished':'open')+' · synthetic learner '+pl.synthetic_learner_id+' (pilot data only, not official)':'No pilot attempts yet.'});
-  return el('section',{class:'card'},[head,el('div',{class:'row',style:'margin-top:10px'},[name,rename,archive]),el('p',{class:'muted',text:'Package reference '+p.package+(p.original_title&&p.original_title!==p.display_name?' · manifest title: '+p.original_title:'')+(p.launch_url?' · launch: '+p.launch_url:'')}),dup,el('div',{class:'row'},[pilot,sel,link]),pilotInfo,box,
+  return el('section',{class:'card',id:'package-'+p.package},[head,el('div',{class:'row',style:'margin-top:10px'},[name,rename,archive]),el('p',{class:'muted',text:'Package reference '+p.package+(p.original_title&&p.original_title!==p.display_name?' · manifest title: '+p.original_title:'')+(p.launch_url?' · launch: '+p.launch_url:'')}),dup,el('div',{class:'row'},[pilot,sel,link]),pilotInfo,box,
     el('details',{},[el('summary',{text:'Remote dependencies'}),scanTable(p.dependency_scan),el('div',{class:'row'},[rescan])]),
     integrationPanel(p),
     el('details',{},[el('summary',{text:'Publishing approval (gated)'}),publishGate(p)]),
     el('details',{},[el('summary',{text:'Deletion'}),el('p',{class:'muted',text:'Only archived staged packages that are not referenced by any published course or assignment may ever be deleted, and only by an Academy administrator with explicit confirmation. Deletion is deferred in this release because those references cannot yet be verified safely; requests are checked and recorded but nothing is deleted.'}),del])]);
 }
 function render(){list.textContent='';var shown=packages.filter(function(p){return showArchived.checked||!p.archived});shown.forEach(function(p){list.appendChild(card(p))});statusEl.textContent=shown.length?'':(packages.length?'All packages are archived. Tick “Show archived packages”.':'No staged packages found for your account.')}
-async function load(){statusEl.textContent='Loading packages…';var r=await Promise.all([api('GET','/api/scorm/manage/suppliers'),api('GET','/api/scorm/manage/packages')]);suppliers=r[0].suppliers||[];packages=r[1].packages||[];render()}
+async function load(){statusEl.textContent='Loading packages…';var r=await Promise.all([api('GET','/api/scorm/manage/suppliers'),api('GET','/api/scorm/manage/packages')]);suppliers=r[0].suppliers||[];packages=r[1].packages||[];render();var target=document.getElementById(location.hash.slice(1));if(target)target.scrollIntoView({block:'start'})}
 showArchived.onchange=render;
 (async function(){try{var u=await db.auth.getUser();if(u.error||!u.data.user)throw Error('Sign in to the Academy first.');var p=await db.rpc('can_manage_academy');if(p.error||p.data!==true)throw Error('Academy administrator access is required.');await load()}catch(e){statusEl.textContent=e.message||String(e)}})();
 })();
