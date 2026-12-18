@@ -6,7 +6,7 @@
   function category(title,provided){
     const exact=categories.find(x=>x.toLowerCase()===clean(provided).toLowerCase());if(exact)return exact;
     const t=clean(title).toLowerCase();
-    if(/first aid|\bcpr\b|defibrillat|life support/.test(t))return categories[2];
+    if(/first aid|\bfirst-aid\b|\bappointed persons? (?:in the )?workplace\b|\bfaw\b|\bcpr\b|defibrillat|life support/.test(t))return categories[2];
     if(/induction|onboarding/.test(t))return categories[5];
     if(/manager|management|leadership|supervis|appraisal/.test(t)&&!/manual handling|traffic management|dust management/.test(t))return categories[6];
     if(/silica|dust|asbestos|abrasive|manual handling|safety|hazard|risk assessment|fire|\bppe\b|confined space|working at height|coshh/.test(t))return categories[0];
