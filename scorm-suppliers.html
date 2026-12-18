@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RRTA | SCORM suppliers &amp; approved origins</title>
+<style>
+:root{--ink:#18202a;--muted:#5f6b7a;--line:#dde2e8;--red:#b20f22}
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:var(--ink);font:15px Arial,sans-serif}
+header{background:var(--ink);color:#fff;padding:18px 5vw}main{max-width:960px;margin:24px auto;padding:0 16px}a{color:#a40f24}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:16px 0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:8px 0}
+button{background:var(--red);color:#fff;border:0;border-radius:8px;padding:9px 13px;cursor:pointer;font:inherit;font-size:14px}button.secondary{background:#fff;color:var(--ink);border:1px solid #c5ccd5}button:disabled{opacity:.5;cursor:not-allowed}
+input[type=text],textarea{font:inherit;padding:8px 10px;border:1px solid #bbc5d0;border-radius:7px;width:100%}
+.muted{color:var(--muted);font-size:13px}.badge{border-radius:20px;padding:4px 9px;font-size:11px;font-weight:700;background:#eef1f4;color:#4f5a68}.ok{background:#e8f6ee;color:#176a3e}.warn{background:#fff1d6;color:#805900}.fail{background:#fdecec;color:#9e2731}
+.msg{white-space:pre-wrap;font-size:13px}.msg.err{color:#7d1f29}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}code{word-break:break-all}
+.rule{background:#fff7e7;color:#674b16;border-radius:8px;padding:10px 12px;font-size:13px}
+</style></head>
+<body><header><strong>RRTA Academy · SCORM suppliers &amp; approved origins</strong></header>
+<main>
+<p class="row"><a href="scorm-manage.html">← Package management</a><a href="scorm-review.html">Staged courses</a></p>
+<h1>Suppliers and exact-origin allowlist</h1>
+<p class="rule">Default deny. Pilot content can only contact an origin that an Academy administrator has typed in exactly (for example <code>https://player.supplier.co.uk</code>), justified, and approved on an <strong>approved</strong> supplier that is linked to the package. Hosts found by the package scanner are never added automatically: licence headers and comments (for example eligrey.com, github.com) are not network dependencies. Only add origins the supplier confirms in writing, or that the pilot player reports as blocked at runtime and the supplier then confirms. Pilot playback always uses a synthetic learner; never test with genuine employee data.</p>
+<p id="status" role="status">Checking access…</p>
+<section class="card"><h2>Add supplier</h2><div class="row"><input type="text" id="newName" maxlength="120" placeholder="Supplier name (e.g. ProTrainings)"></div><div class="row"><input type="text" id="newNotes" maxlength="2000" placeholder="Notes (contract reference, contact route — no personal data)"></div><button id="create" type="button">Add supplier (pending)</button><p class="msg" id="createMsg"></p></section>
+<div id="list"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(function(){
+'use strict';
+var db=supabase.createClient('https://qgbpotjqggeodxqcwkgj.supabase.co','sb_publishable_J1yPM1Hi7INCX2m7rp3PdA_JdQ46FRS');
+var statusEl=document.getElementById('status'),list=document.getElementById('list');
+function el(tag,attrs,kids){var e=document.createElement(tag);for(var k in attrs||{}){if(k==='text')e.textContent=attrs[k];else if(k==='class')e.className=attrs[k];else if(k.slice(0,2)==='on')e[k]=attrs[k];else e.setAttribute(k,attrs[k])}(kids||[]).forEach(function(c){if(c)e.appendChild(typeof c==='string'?document.createTextNode(c):c)});return e}
+async function api(method,route,body){var s=(await db.auth.getSession()).data.session;if(!s)throw Error('Your session has expired. Sign in again.');var r=await fetch(route,{method:method,headers:Object.assign({Authorization:'Bearer '+s.access_token},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});var d=await r.json().catch(function(){return{error:'Unreadable response.'}});if(!r.ok)throw Error(d.error||('HTTP '+r.status));return d}
+function say(box,t,err){box.textContent=t;box.className='msg'+(err?' err':'')}
+function card(s){
+  var box=el('p',{class:'msg',role:'status'});
+  var cls={approved:'ok',pending:'warn',suspended:'fail'}[s.status]||'';
+  var ds=el('input',{type:'checkbox'});ds.checked=s.data_sharing_reviewed;var lic=el('input',{type:'checkbox'});lic.checked=s.licensing_confirmed;
+  var notes=el('input',{type:'text',maxlength:'2000'});notes.value=s.notes;
+  var save=el('button',{class:'secondary',text:'Save review',onclick:async function(){save.disabled=true;try{await api('POST','/api/scorm/manage/supplier/update',{supplier_id:s.id,data_sharing_reviewed:ds.checked,licensing_confirmed:lic.checked,notes:notes.value});load()}catch(e){say(box,e.message,true);save.disabled=false}}});
+  var approve=el('button',{text:'Approve for pilot',onclick:async function(){var t=prompt('Approving lets this supplier\'s approved origins load inside the isolated pilot player (synthetic learner only).\nType APPROVE to confirm:');if(t===null)return;try{await api('POST','/api/scorm/manage/supplier/status',{supplier_id:s.id,status:'approved',confirm:t});load()}catch(e){say(box,e.message,true)}}});
+  var suspend=el('button',{class:'secondary',text:'Suspend',onclick:async function(){try{await api('POST','/api/scorm/manage/supplier/status',{supplier_id:s.id,status:'suspended'});load()}catch(e){say(box,e.message,true)}}});
+  if(s.status==='approved')approve.disabled=true;else suspend.disabled=s.status==='suspended';
+  var tb=el('tbody');
+  s.origins.forEach(function(o){var rv=el('button',{class:'secondary',text:'Revoke',onclick:async function(){if(!confirm('Revoke '+o.origin+'? Pilot sessions started after this will block it.'))return;try{await api('POST','/api/scorm/manage/supplier/revoke-origin',{origin_id:o.id});load()}catch(e){say(box,e.message,true)}}});if(o.status!=='approved')rv.disabled=true;tb.appendChild(el('tr',{},[el('td',{},[el('code',{text:o.origin})]),el('td',{},[el('span',{class:'badge '+(o.status==='approved'?'ok':'fail'),text:o.status})]),el('td',{class:'muted',text:o.justification}),el('td',{},[rv])]))});
+  var origin=el('input',{type:'text',maxlength:'260',placeholder:'https://exact.host.name','aria-label':'Exact origin'}),why=el('input',{type:'text',maxlength:'500',placeholder:'Justification (what loads from here, who confirmed it, when)'}),exact=el('input',{type:'checkbox'});
+  var add=el('button',{text:'Approve this exact origin',onclick:async function(){add.disabled=true;try{var r=await api('POST','/api/scorm/manage/supplier/add-origin',{supplier_id:s.id,origin:origin.value,justification:why.value,confirm_exact:exact.checked});say(box,'Approved '+r.origin+'.');load()}catch(e){say(box,e.message,true);add.disabled=false}}});
+  return el('section',{class:'card'},[el('div',{class:'row'},[el('h2',{text:s.name,style:'margin:0'}),el('span',{class:'badge '+cls,text:s.status.toUpperCase()})]),s.approved_at?el('p',{class:'muted',text:'Approved '+new Date(s.approved_at).toLocaleString()}):null,
+    el('div',{class:'row'},[el('label',{},[ds,' Data-sharing terms reviewed (what learner data the supplier receives)'])]),el('div',{class:'row'},[el('label',{},[lic,' Licence confirmed for RRTA use'])]),el('div',{class:'row'},[notes,save]),el('div',{class:'row'},[approve,suspend]),
+    el('h3',{text:'Approved origins'}),s.origins.length?el('table',{},[el('thead',{},[el('tr',{},[el('th',{text:'Origin'}),el('th',{text:'Status'}),el('th',{text:'Justification'}),el('th',{text:''})])]),tb]):el('p',{class:'muted',text:'No origins approved. Default deny: this supplier\'s content can reach no remote host.'}),
+    el('div',{class:'row'},[origin]),el('div',{class:'row'},[why]),el('div',{class:'row'},[el('label',{},[exact,' I verified this exact origin with the supplier (no wildcards, HTTPS only)'])]),add,box]);
+}
+async function load(){var d=await api('GET','/api/scorm/manage/suppliers');list.textContent='';(d.suppliers||[]).forEach(function(s){list.appendChild(card(s))});statusEl.textContent=(d.suppliers||[]).length?'':'No suppliers yet.'}
+document.getElementById('create').onclick=async function(){var b=document.getElementById('createMsg');try{await api('POST','/api/scorm/manage/supplier/create',{name:document.getElementById('newName').value,notes:document.getElementById('newNotes').value});document.getElementById('newName').value='';document.getElementById('newNotes').value='';say(b,'Supplier added as pending.');load()}catch(e){say(b,e.message,true)}};
+(async function(){try{var u=await db.auth.getUser();if(u.error||!u.data.user)throw Error('Sign in to the Academy first.');var p=await db.rpc('can_manage_academy');if(p.error||p.data!==true)throw Error('Academy administrator access is required.');await load()}catch(e){statusEl.textContent=e.message||String(e)}})();
+})();
+</script></body></html>

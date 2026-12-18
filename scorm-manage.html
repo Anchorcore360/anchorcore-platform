@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RRTA | SCORM package management</title>
+<style>
+:root{--ink:#18202a;--muted:#5f6b7a;--line:#dde2e8;--red:#b20f22}
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:var(--ink);font:15px Arial,sans-serif}
+header{background:var(--ink);color:#fff;padding:18px 5vw}main{max-width:1060px;margin:24px auto;padding:0 16px}a{color:#a40f24}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:16px 0}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+button{background:var(--red);color:#fff;border:0;border-radius:8px;padding:9px 13px;cursor:pointer;font:inherit;font-size:14px}button.secondary{background:#fff;color:var(--ink);border:1px solid #c5ccd5}button:disabled{opacity:.5;cursor:not-allowed}
+input[type=text],select,textarea{font:inherit;padding:8px 10px;border:1px solid #bbc5d0;border-radius:7px;max-width:100%}
+.muted{color:var(--muted);font-size:13px}.badge{border-radius:20px;padding:4px 9px;font-size:11px;font-weight:700;background:#eef1f4;color:#4f5a68}.ok{background:#e8f6ee;color:#176a3e}.warn{background:#fff1d6;color:#805900}.fail{background:#fdecec;color:#9e2731}
+details{border-top:1px solid var(--line);margin-top:12px;padding-top:10px}summary{cursor:pointer;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}
+.msg{white-space:pre-wrap;font-size:13px;margin-top:8px}.msg.err{color:#7d1f29}
+.gate{background:#fafbfc;border:1px dashed #c5ccd5;border-radius:10px;padding:12px}
+code{font-size:12px;word-break:break-all}
+@media(max-width:700px){table,thead,tbody,tr,td,th{display:block}thead{display:none}td{border:0;padding:2px 0}tr{border-bottom:1px solid var(--line);padding:6px 0}}
+</style></head>
+<body><header><strong>RRTA Academy · SCORM package management</strong></header>
+<main>
+<p class="row"><a href="scorm-review.html">← Staged courses</a><a href="scorm-suppliers.html">Suppliers &amp; approved origins →</a></p>
+<h1>Staged package management</h1>
+<p class="muted">Academy administrators only. Rename, archive and pilot staged SCORM packages. Nothing on this page publishes a course, assigns learners or writes results, certificates or matrix records.</p>
+<p class="row"><label><input type="checkbox" id="showArchived"> Show archived packages</label></p>
+<p id="status" role="status">Checking access…</p>
+<div id="list"></div>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(function(){
+'use strict';
+var db=supabase.createClient('https://qgbpotjqggeodxqcwkgj.supabase.co','sb_publishable_J1yPM1Hi7INCX2m7rp3PdA_JdQ46FRS');
+var statusEl=document.getElementById('status'),list=document.getElementById('list'),showArchived=document.getElementById('showArchived');
+var suppliers=[],packages=[];
+function el(tag,attrs,kids){var e=document.createElement(tag);for(var k in attrs||{}){if(k==='text')e.textContent=attrs[k];else if(k==='class')e.className=attrs[k];else if(k.slice(0,2)==='on')e[k]=attrs[k];else e.setAttribute(k,attrs[k])}(kids||[]).forEach(function(c){if(c)e.appendChild(typeof c==='string'?document.createTextNode(c):c)});return e}
+async function api(method,route,body){var s=(await db.auth.getSession()).data.session;if(!s)throw Error('Your session has expired. Sign in again.');var r=await fetch(route,{method:method,headers:Object.assign({Authorization:'Bearer '+s.access_token},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});var d=await r.json().catch(function(){return{error:'Unreadable response.'}});if(!r.ok)throw Object.assign(Error(d.error||('HTTP '+r.status)),{data:d,status:r.status});return d}
+function msgBox(){return el('p',{class:'msg',role:'status'})}
+function say(box,t,err){box.textContent=t;box.className='msg'+(err?' err':'')}
+function scanTable(scan){
+  if(!scan||!scan.origins)return el('p',{class:'muted',text:'No dependency scan yet. Use “Rescan dependencies”.'});
+  var label={runtime:'Runtime dependency',possible:'Possible (string/config)',reference:'Reference only (comment, licence or link)'};
+  var cls={runtime:'fail',possible:'warn',reference:''};
+  var tb=el('tbody');
+  scan.origins.forEach(function(o){var ev=(o.evidence||[]).slice(0,3).map(function(e){return e.kind+' · '+e.file}).join('\n');tb.appendChild(el('tr',{},[el('td',{},[el('code',{text:o.origin})]),el('td',{},[el('span',{class:'badge '+cls[o.classification],text:label[o.classification]})].concat(o.insecure?[el('span',{class:'badge fail',text:'not HTTPS'})]:[])),el('td',{class:'muted',text:ev})]))});
+  return el('div',{},[el('table',{},[el('thead',{},[el('tr',{},[el('th',{text:'Origin'}),el('th',{text:'Classification'}),el('th',{text:'Evidence (first files)'})])]),tb]),el('p',{class:'muted',text:'Static scan only. Hosts are never approved automatically. Runtime-blocked requests shown in the pilot player are the definitive list of origins the package actually tries to contact.'})]);
+}
+function publishGate(p){
+  var box=msgBox(),gate=el('div',{class:'gate'});
+  gate.appendChild(el('p',{},[el('strong',{text:'Publishing approval — gated'}),' ',el('span',{class:'badge fail',text:'PUBLISHING DISABLED'})]));
+  p.publishing.items.forEach(function(it){
+    var cb=el('input',{type:'checkbox'});cb.checked=it.checked;var note=el('input',{type:'text',placeholder:'Evidence (who/what/when)',maxlength:'500',style:'width:100%'});note.value=it.note||'';
+    var save=el('button',{class:'secondary',text:'Save',onclick:async function(){save.disabled=true;try{var st=await api('POST','/api/scorm/manage/package/publish-check',{package:p.package,item:it.key,checked:cb.checked,note:note.value});say(box,'Saved. '+st.blockers.length+' blocker(s) remain.')}catch(e){say(box,e.message,true);cb.checked=it.checked}finally{save.disabled=false}}});
+    gate.appendChild(el('div',{style:'margin:8px 0'},[el('label',{},[cb,' '+it.label]),el('div',{class:'row'},[note,save]),it.at?el('div',{class:'muted',text:(it.checked?'Verified ':'Cleared ')+new Date(it.at).toLocaleString()}):null]));
+  });
+  gate.appendChild(el('ul',{class:'muted'},p.publishing.blockers.map(function(b){return el('li',{text:b})})));
+  gate.appendChild(el('button',{disabled:'disabled',title:'Publishing is disabled until real playback, supplier data/licensing and completion reporting are verified and a reviewed release enables it.',text:'Publish to learners (disabled)'}));
+  gate.appendChild(box);return gate;
+}
+function card(p){
+  var box=msgBox();
+  var head=el('div',{class:'row'},[el('span',{class:'badge warn',text:'PRIVATE STAGING'}),el('span',{class:'badge '+(p.validation_status==='validated'?'ok':'fail'),text:p.validation_status.toUpperCase()}),p.archived?el('span',{class:'badge',text:'ARCHIVED'}):null,p.duplicates.length?el('span',{class:'badge fail',text:'DUPLICATE ×'+(p.duplicates.length+1)}):null,p.supplier?el('span',{class:'badge '+(p.supplier.status==='approved'?'ok':'warn'),text:'Supplier: '+p.supplier.name+' ('+p.supplier.status+')'}):null]);
+  var name=el('input',{type:'text',maxlength:'160',style:'min-width:260px;flex:1','aria-label':'Display name'});name.value=p.display_name;
+  var rename=el('button',{class:'secondary',text:'Rename',onclick:async function(){rename.disabled=true;try{var r=await api('POST','/api/scorm/manage/package/rename',{package:p.package,display_name:name.value});say(box,'Renamed. '+r.note)}catch(e){say(box,e.message,true)}finally{rename.disabled=false}}});
+  var archive=el('button',{class:'secondary',text:p.archived?'Restore':'Archive',onclick:async function(){if(!p.archived&&!confirm('Archive this staged package? It is hidden from the active list and cannot be piloted until restored. Nothing is deleted.'))return;archive.disabled=true;try{await api('POST','/api/scorm/manage/package/archive',{package:p.package,archived:!p.archived});load()}catch(e){say(box,e.message,true);archive.disabled=false}}});
+  var pilot=el('button',{text:'Open secure pilot',onclick:function(){location.href='scorm-pilot.html?package='+encodeURIComponent(p.package)}});if(p.archived||p.validation_status!=='validated')pilot.disabled=true;
+  var sel=el('select',{'aria-label':'Supplier'},[el('option',{value:'',text:'No supplier (no remote origins allowed)'})].concat(suppliers.map(function(s){var o=el('option',{value:s.id,text:s.name+' — '+s.status});if(p.supplier&&p.supplier.id===s.id)o.selected=true;return o})));
+  var link=el('button',{class:'secondary',text:'Link supplier',onclick:async function(){link.disabled=true;try{var r=await api('POST','/api/scorm/manage/package/link-supplier',{package:p.package,supplier_id:sel.value||null});say(box,r.note)}catch(e){say(box,e.message,true)}finally{link.disabled=false}}});
+  var rescan=el('button',{class:'secondary',text:'Rescan dependencies',onclick:async function(){rescan.disabled=true;say(box,'Scanning the private ZIP (static analysis only; nothing is executed or fetched)…');try{await api('POST','/api/scorm/manage/package/rescan',{package:p.package});load()}catch(e){say(box,e.message,true);rescan.disabled=false}}});
+  var del=el('button',{class:'secondary',text:'Request deletion',onclick:async function(){var phrase='DELETE '+p.package.slice(0,8);var typed=prompt('Deletion is limited to archived, unassigned staged packages and is currently deferred while safety checks are completed.\nType '+phrase+' to request deletion:');if(typed===null)return;try{await api('POST','/api/scorm/manage/package/delete',{package:p.package,confirm:typed})}catch(e){var c=(e.data&&e.data.checks)||[];say(box,e.message+(c.length?'\n'+c.map(function(x){return(x.passed?'✓ ':'✗ ')+x.check+(x.detail?' — '+x.detail:'')}).join('\n'):''),true)}}});
+  var dup=p.duplicates.length?el('p',{class:'muted',text:'Identical ZIP (same SHA-256 fingerprint '+p.fingerprint+'…) also staged as: '+p.duplicates.map(function(d){return d.mine?(d.display_name||d.package)+(d.archived?' (archived)':''):'a package in another administrator\'s folder'}).join('; ')+'. Archive the copies you do not need.'}):null;
+  var pl=p.pilot.latest;
+  var pilotInfo=el('p',{class:'muted',text:pl?'Pilot attempt '+pl.attempt_no+': '+pl.lesson_status+(pl.score_raw?' · score '+pl.score_raw:'')+' · '+(pl.closed?'finished':'open')+' · synthetic learner '+pl.synthetic_learner_id+' (pilot data only, not official)':'No pilot attempts yet.'});
+  return el('section',{class:'card'},[head,el('div',{class:'row',style:'margin-top:10px'},[name,rename,archive]),el('p',{class:'muted',text:'Package reference '+p.package+(p.original_title&&p.original_title!==p.display_name?' · manifest title: '+p.original_title:'')+(p.launch_url?' · launch: '+p.launch_url:'')}),dup,el('div',{class:'row'},[pilot,sel,link]),pilotInfo,box,
+    el('details',{},[el('summary',{text:'Remote dependencies'}),scanTable(p.dependency_scan),el('div',{class:'row'},[rescan])]),
+    el('details',{},[el('summary',{text:'Publishing approval (gated)'}),publishGate(p)]),
+    el('details',{},[el('summary',{text:'Deletion'}),el('p',{class:'muted',text:'Only archived staged packages that are not referenced by any published course or assignment may ever be deleted, and only by an Academy administrator with explicit confirmation. Deletion is deferred in this release because those references cannot yet be verified safely; requests are checked and recorded but nothing is deleted.'}),del])]);
+}
+function render(){list.textContent='';var shown=packages.filter(function(p){return showArchived.checked||!p.archived});shown.forEach(function(p){list.appendChild(card(p))});statusEl.textContent=shown.length?'':(packages.length?'All packages are archived. Tick “Show archived packages”.':'No staged packages found for your account.')}
+async function load(){statusEl.textContent='Loading packages…';var r=await Promise.all([api('GET','/api/scorm/manage/suppliers'),api('GET','/api/scorm/manage/packages')]);suppliers=r[0].suppliers||[];packages=r[1].packages||[];render()}
+showArchived.onchange=render;
+(async function(){try{var u=await db.auth.getUser();if(u.error||!u.data.user)throw Error('Sign in to the Academy first.');var p=await db.rpc('can_manage_academy');if(p.error||p.data!==true)throw Error('Academy administrator access is required.');await load()}catch(e){statusEl.textContent=e.message||String(e)}})();
+})();
+</script></body></html>

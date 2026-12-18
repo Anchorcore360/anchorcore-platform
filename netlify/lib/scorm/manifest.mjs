@@ -1,6 +1,7 @@
 // SCORM 1.2 manifest and package analysis. Static text inspection only:
 // nothing from the package is executed, fetched or rendered.
 import { ZipValidationError, parseZip, readEntry, LIMITS } from './zip.mjs';
+import { classifyDependencies } from './dependencies.mjs';
 
 const fail = (code, message, detail) => { throw new ZipValidationError(code, message, detail); };
 const MAX_MANIFEST_BYTES = 1024 * 1024;
@@ -229,9 +230,11 @@ export function analysePackage(input, limits = LIMITS) {
   // Static content inspection (no execution): remote hosts and SCORM API usage.
   const hosts = new Set(); const api = { scorm12: false, scorm2004: false, findsApi: false }; let remoteWrapper = false, readsLearnerData = false, launchNavigates = false, launchHasHosts = false;
   const launchDir = launchPath.includes('/') ? launchPath.slice(0, launchPath.lastIndexOf('/') + 1) : '';
+  const scanFiles = [];
   for (const e of files) {
     if (!TEXT_EXT.test(e.name) || e.name === 'imsmanifest.xml') continue;
     const text = utf8Lenient.decode(readEntry(zip, e));
+    scanFiles.push({ name: e.name, text });
     const r = scanText(text);
     r.hosts.forEach(h => hosts.add(h));
     api.scorm12 ||= r.scorm12; api.scorm2004 ||= r.scorm2004; api.findsApi ||= r.findsApi;
@@ -247,6 +250,16 @@ export function analysePackage(input, limits = LIMITS) {
   if (remoteWrapper || hosts.size) warnings.push('Package references remote content. Third-party hosts must be approved before any learner launch; the Academy preview does not load remote content.');
   if (api.scorm2004 && !api.scorm12) warnings.push('Content scripts reference the SCORM 2004 API only; SCORM 1.2 tracking may not work.');
   if (readsLearnerData && (remoteWrapper || hosts.size)) warnings.push('Content reads learner name/ID from the SCORM API and references remote hosts; confirm what the supplier receives before assigning to employees.');
+
+  const dependencyScan = classifyDependencies(scanFiles);
+  const itemText = local => (launchItem && kid(launchItem, local)?.text.trim()) || '';
+  const mastery = itemText('masteryscore');
+  const runtime = {
+    mastery_score: /^\d{1,3}(\.\d+)?$/.test(mastery) && Number(mastery) <= 100 ? mastery : '',
+    launch_data: itemText('datafromlms').slice(0, 4096),
+    max_time_allowed: itemText('maxtimeallowed').slice(0, 13),
+    time_limit_action: (/^(exit|continue),(message|no message)$/.test(itemText('timelimitaction')) ? itemText('timelimitaction') : '')
+  };
 
   return {
     zip, files: files.map(e => ({ name: e.name, size: e.uncompressedSize })),
@@ -264,6 +277,8 @@ export function analysePackage(input, limits = LIMITS) {
       scorm_type: scormType || 'unspecified',
       remote_content_wrapper: remoteWrapper,
       remote_hosts: [...hosts].sort().slice(0, 50),
+      dependency_scan: dependencyScan,
+      runtime,
       scorm_api: { uses_scorm12_calls: api.scorm12, uses_scorm2004_calls: api.scorm2004, searches_for_api: api.findsApi, reads_learner_identity: readsLearnerData },
       warnings
     }
