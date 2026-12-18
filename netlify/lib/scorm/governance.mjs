@@ -13,7 +13,7 @@
 //    ZIP is not referenced by an existing Supabase course/assignment, so delete
 //    requests are checked, recorded and refused.
 import { createHash } from 'node:crypto';
-import { HttpError, PACKAGE_BUCKET } from './service.mjs';
+import { HttpError, PACKAGE_BUCKET, LOCK_MS } from './service.mjs';
 import { normaliseOrigin, OriginError } from './origins.mjs';
 import { analysePackage } from './manifest.mjs';
 import { LIMITS } from './zip.mjs';
@@ -183,7 +183,12 @@ export async function renamePackage({ repo, store, user, body }) {
 export async function archivePackage({ repo, store, user, body }) {
   const pkg = requirePkg(body?.package);
   const archived = body?.archived === true;
-  await ownedRecord(repo, store, user, pkg);
+  const { status } = await ownedRecord(repo, store, user, pkg);
+  if (archived && body?.old_validation_only === true) {
+    const state = status?.status || 'unknown';
+    const eligible = ['unknown', 'failed'].includes(state) || (state === 'validating' && Date.now() - Date.parse(status.started_at) >= LOCK_MS);
+    if (!eligible || (await repo.listAttempts(user.id, pkg)).length) throw new HttpError(409, 'archive_not_pending', 'This package has a completed or active validation, or a pilot attempt. Refresh and use Package management if needed.');
+  }
   await repo.upsertPackage({ package_id: pkg, archived, archived_by: archived ? user.id : null, archived_at: archived ? new Date() : null });
   await repo.audit(user.id, archived ? 'package_archived' : 'package_restored', 'package', pkg, {});
   return { package: pkg, archived };

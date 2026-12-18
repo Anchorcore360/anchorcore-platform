@@ -485,6 +485,29 @@ test('package management: rename, archive, duplicates by hash; publishing and de
   assert.ok(h.sb.calls.every(c => c[0] === 'download' || c[0] === 'list'), 'no Supabase writes or deletes');
 });
 
+test('old validation archive and restore retains the ZIP and protects validated or running packages', async () => {
+  const h = harness();
+  const zip = await setupPackage(h);
+  h.zips[`${USER}/${PKG2}.zip`] = zip;
+  const url = '/api/scorm/manage/package/archive';
+  const listing = async () => (await h.call('GET', '/api/scorm/manage/packages')).data.packages;
+  const archive = p => h.call('POST', url, { package:p, archived:true, old_validation_only:true });
+  assert.equal((await listing()).find(p=>p.package===PKG2).validation_status, 'unknown');
+  assert.equal((await archive(PKG)).status,409);
+  assert.equal((await h.call('POST',url,{package:PKG2,archived:true,old_validation_only:true},{token:'t2'})).status,403);
+  assert.equal((await archive(PKG2)).data.archived,true);
+  assert.equal((await listing()).find(p=>p.package===PKG2).archived,true);
+  assert.equal((await h.call('POST',url,{package:PKG2,archived:false})).data.archived,false);
+  assert.equal((await listing()).find(p=>p.package===PKG2).archived,false);
+  await h.store.setJSON(`${USER}/${PKG2}`,{status:'validating',started_at:new Date().toISOString()});
+  assert.equal((await archive(PKG2)).status,409);
+  await h.store.setJSON(`${USER}/${PKG2}`,{status:'validating',started_at:new Date(Date.now()-180000).toISOString()});
+  assert.equal((await archive(PKG2)).data.archived,true);
+  assert.equal((await listing()).find(p=>p.package===PKG).archived,false);
+  assert.equal(h.zips[`${USER}/${PKG2}.zip`],zip);
+  assert.ok(h.sb.calls.every(c=>['list','download'].includes(c[0])));
+});
+
 test('package changed after validation cannot be piloted until re-validated', async () => {
   const h = harness();
   await setupPackage(h);
