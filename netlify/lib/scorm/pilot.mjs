@@ -43,13 +43,23 @@ export function resolveSandboxOrigin(envValue, appOrigin) {
   return o;
 }
 
+// Narrow compatibility exception for the supplier-authorised ProTrainings sample.
+// This is a synthetic pilot only, on a separate content origin, with exactly
+// the approved ProTrainings HTTPS origin. No policy changes for other packages.
+// The outer iframe still denies downloads until the Academy admin opts in.
+export function pilotDownloadsAvailable({ separateOrigin, allowed }) {
+  return separateOrigin === true && Array.isArray(allowed) && allowed.length === 1 &&
+    allowed[0] === 'https://www.protrainings.uk';
+}
+
 /** Content-Security-Policy for one pilot session. Origins are pre-validated exact HTTPS origins. */
 export function buildCsp({ contentOrigin, token, appOrigin, allowed, separateOrigin, launchDocument = true }) {
   const base = `${contentOrigin}${CONTENT_PREFIX}${token}/`;
   const o = (allowed || []).join(' ');
+  const downloads = pilotDownloadsAvailable({ separateOrigin, allowed });
   const src = (...extra) => [base, ...extra, o].filter(Boolean).join(' ');
   return [
-    `sandbox allow-scripts allow-forms${separateOrigin ? ' allow-same-origin' : ''}`,
+    `sandbox allow-scripts allow-forms${separateOrigin ? ' allow-same-origin' : ''}${downloads ? ' allow-downloads' : ''}`,
     `default-src 'none'`,
     `script-src ${src("'unsafe-inline'", "'unsafe-eval'")}`,
     `style-src ${src("'unsafe-inline'")}`,
@@ -185,6 +195,7 @@ export async function createPilotSession({ sb, store, contentStore, repo, user, 
     // content if the header it receives differs (e.g. a host replaced it with its own CSP).
     expected_launch_csp: buildCsp({ contentOrigin, token, appOrigin, allowed, separateOrigin: !!sandboxOrigin, launchDocument: true }),
     iframe_sandbox: sandboxOrigin ? 'allow-scripts allow-forms allow-same-origin' : 'allow-scripts allow-forms',
+    downloads_available: pilotDownloadsAvailable({ separateOrigin: !!sandboxOrigin, allowed }),
     allowed_origins: allowed,
     learner: { id: attempt.synthetic_learner_id, name: attempt.synthetic_learner_name, synthetic: true },
     attempt: attemptSummary(attempt),

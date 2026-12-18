@@ -620,3 +620,38 @@ test('supplier mixed-version completion trace accepts valid SCORM 1.2 result and
   assert.equal(overview.data.attempts[0].score_raw,'91');
   assert.equal(overview.data.attempts[0].official,false);
 });
+
+test('supplier downloads are offered only to an isolated synthetic pilot with the exact approved ProTrainings origin', async () => {
+  const sandbox='https://sandbox.rrta-test.co.uk', supplierOrigin='https://www.protrainings.uk';
+  const h=harness({sandboxOriginEnv:sandbox});
+  await setupPackage(h);
+  const supplier=(await h.call('POST','/api/scorm/manage/supplier/create',{name:'ProTrainings sample'})).data;
+  await h.call('POST','/api/scorm/manage/package/link-supplier',{package:PKG,supplier_id:supplier.id});
+  const start=async()=> (await h.call('POST','/api/scorm/pilot/session',{package:PKG})).data;
+  assert.equal((await start()).downloads_available,false);
+  await h.call('POST','/api/scorm/manage/supplier/status',{supplier_id:supplier.id,status:'sample_pilot',confirm:'APPROVE SAMPLE',confirm_sample_only:true,sample_evidence:'Supplier provided test samples for RRTA LMS evaluation.'});
+  assert.equal((await start()).downloads_available,false);
+  const added=await h.call('POST','/api/scorm/manage/supplier/add-origin',{supplier_id:supplier.id,origin:supplierOrigin,justification:'Exact sample supplier origin observed at runtime.',confirm_sample_exact:true});
+  assert.equal(added.status,200);
+  const session=await start();
+  assert.equal(session.downloads_available,true);
+  assert.equal(session.learner.synthetic,true);
+  assert.equal(session.official,false);
+  assert.equal(session.iframe_sandbox,'allow-scripts allow-forms allow-same-origin','outer iframe remains default deny until opt-in');
+  const content=await h.call('GET',contentPath(session.launch_url),null,{token:null,origin:sandbox});
+  assert.equal(content.headers.get('content-security-policy'),session.expected_launch_csp);
+  assert.match(session.expected_launch_csp,/^sandbox allow-scripts allow-forms allow-same-origin allow-downloads;/);
+  assert.doesNotMatch(session.expected_launch_csp,/allow-popups|allow-top-navigation|allow-modals/);
+  assert.match(session.expected_launch_csp,/object-src 'none'/);
+  assert.doesNotMatch(buildCsp({contentOrigin:APP,token:'test',appOrigin:APP,allowed:[supplierOrigin],separateOrigin:false}),/allow-downloads/);
+  assert.doesNotMatch(buildCsp({contentOrigin:sandbox,token:'test',appOrigin:APP,allowed:['https://unrelated.co.uk'],separateOrigin:true}),/allow-downloads/);
+  const extra=await h.call('POST','/api/scorm/manage/supplier/add-origin',{supplier_id:supplier.id,origin:'https://other-supplier.co.uk',justification:'Another approved origin for testing denial.',confirm_sample_exact:true});
+  assert.equal(extra.status,200);
+  assert.equal((await start()).downloads_available,false);
+  await h.call('POST','/api/scorm/manage/supplier/revoke-origin',{origin_id:extra.data.id});
+  await h.call('POST','/api/scorm/manage/supplier/revoke-origin',{origin_id:added.data.id});
+  assert.equal((await start()).downloads_available,false);
+  const player=fs.readFileSync(new URL('../scorm-pilot.html',import.meta.url),'utf8');
+  assert.match(player,/downloadOptIn=false/);
+  assert.match(player,/permitDownloads\?' allow-downloads':''/);
+});
