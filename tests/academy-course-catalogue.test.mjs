@@ -23,3 +23,5 @@ test('search, category, provider, status and section filters compose',()=>{
  assert.equal(cat.filter(items,{query:'SILICA',provider:'RRTA Academy',kind:'staged'}).length,0);
  assert.equal(cat.filter(items,{kind:'online'}).length,1);
 });
+
+test('customer conduct is professional development, not duct work',()=>{assert.equal(cat.category('Customer Service & Professional Conduct'),'Professional Development');assert.equal(cat.category('Duct Installation'),'Telecoms & Technical');assert.equal(cat.build([],[{package:'x',display_name:'Uploaded SCORM package'}])[0].art,'unclassified')});
