@@ -8,8 +8,7 @@ if (!pair) {
   rmSync(edgePath,{force:true});
 } else {
   mkdirSync('netlify/edge-functions',{recursive:true});
-  const hostPattern = '^' + new URL(pair.sandboxOrigin).hostname.replaceAll('.', '\\.') + '$';
-  const config = {path:'/*',onError:'fail',header:{host:hostPattern}};
+  const config = {path:'/*',onError:'fail'};
   writeFileSync(edgePath, "import { guardPreviewSandbox } from '../lib/scorm/preview-sandbox.mjs';\nimport { previewSandbox } from '../lib/scorm/preview-sandbox.generated.mjs';\nexport default (req,context) => guardPreviewSandbox(req,context,previewSandbox);\nexport const config = "+JSON.stringify(config)+";\n");
   console.log('SCORM preview isolation: '+pair.appOrigin+' -> '+pair.sandboxOrigin);
 }
