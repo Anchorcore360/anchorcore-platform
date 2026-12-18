@@ -69,15 +69,20 @@ export async function setSupplierStatus({ repo, user, body }) {
   const s = await repo.getSupplier(body?.supplier_id);
   if (!s) throw new HttpError(404, 'not_found', 'Supplier not found.');
   const status = body?.status;
-  if (!['approved', 'suspended', 'pending'].includes(status)) throw new HttpError(400, 'invalid_status', 'Unknown supplier status.');
+  if (!['approved', 'sample_pilot', 'suspended', 'pending'].includes(status)) throw new HttpError(400, 'invalid_status', 'Unknown supplier status.');
   if (status === 'approved') {
     if (!s.data_sharing_reviewed) throw new HttpError(409, 'data_sharing_not_reviewed', 'Record that the supplier\'s data-sharing terms have been reviewed before approving it.');
     if (cleanText(body?.confirm, 40).toUpperCase() !== 'APPROVE') throw new HttpError(400, 'confirmation_required', 'Type APPROVE to confirm supplier approval for pilot playback.');
   }
+  const sampleEvidence = cleanText(body?.sample_evidence, 500);
+  if (status === 'sample_pilot') {
+    if (cleanText(body?.confirm, 40).toUpperCase() !== 'APPROVE SAMPLE' || body?.confirm_sample_only !== true || sampleEvidence.length < 15) throw new HttpError(400, 'sample_permission_required', 'Record the supplier-provided sample permission and explicitly confirm synthetic-only testing.');
+    if (s.status === 'approved') throw new HttpError(409, 'already_reviewed', 'This supplier already has reviewed pilot approval. Suspend it before changing the approval basis.');
+  }
   const patch = { status, updated_by: user.id };
-  if (status === 'approved') Object.assign(patch, { approved_by: user.id, approved_at: new Date() });
+  if (status === 'approved' || status === 'sample_pilot') Object.assign(patch, { approved_by: user.id, approved_at: new Date() });
   const updated = await repo.updateSupplier(s.id, patch);
-  await repo.audit(user.id, 'supplier_status_' + status, 'supplier', s.id, {});
+  await repo.audit(user.id, 'supplier_status_' + status, 'supplier', s.id, status === 'sample_pilot' ? { sample_evidence: sampleEvidence, synthetic_only: true } : {});
   return publicSupplier(updated, await repo.listOrigins(s.id));
 }
 
@@ -88,9 +93,12 @@ export async function addSupplierOrigin({ repo, user, body }) {
   try { origin = normaliseOrigin(body?.origin); } catch (e) { if (e instanceof OriginError) throw new HttpError(400, 'invalid_origin', e.message); throw e; }
   const justification = cleanText(body?.justification, 500);
   if (justification.length < 10) throw new HttpError(400, 'justification_required', 'Explain why this exact origin is needed (for example, "course player iframe confirmed by supplier on <date>").');
-  if (body?.confirm_exact !== true) throw new HttpError(400, 'confirmation_required', 'Confirm that this exact origin was verified with the supplier.');
-  const o = await repo.addOrigin({ supplier_id: s.id, origin, justification, added_by: user.id });
-  await repo.audit(user.id, 'supplier_origin_approved', 'supplier', s.id, { origin, justification });
+  const sampleOnly = s.status === 'sample_pilot';
+  if (sampleOnly) {
+    if (body?.confirm_sample_exact !== true) throw new HttpError(400, 'confirmation_required', 'Confirm the origin belongs to the supplier and was observed in the supplied sample at runtime. Synthetic test only.');
+  } else if (body?.confirm_exact !== true) throw new HttpError(400, 'confirmation_required', 'Confirm that this exact origin was verified with the supplier.');
+  const o = await repo.addOrigin({ supplier_id: s.id, origin, justification, added_by: user.id, status: sampleOnly ? 'sample_approved' : 'approved' });
+  await repo.audit(user.id, sampleOnly ? 'supplier_sample_origin_approved' : 'supplier_origin_approved', 'supplier', s.id, { origin, justification, synthetic_only: sampleOnly });
   return { origin: o.origin, id: o.id, status: o.status };
 }
 
