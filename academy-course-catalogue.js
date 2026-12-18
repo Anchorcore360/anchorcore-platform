@@ -6,7 +6,7 @@
   function category(title,provided){
     const exact=categories.find(x=>x.toLowerCase()===clean(provided).toLowerCase());if(exact)return exact;
     const t=clean(title).toLowerCase();
-    if(/first aid|\bfirst-aid\b|\bappointed persons? (?:in the )?workplace\b|\bfaw\b|\bcpr\b|defibrillat|life support/.test(t))return categories[2];
+    if(/\baed\b|first aid|\bfirst-aid\b|\bappointed persons? (?:in the )?workplace\b|\bfaw\b|\bcpr\b|defibrillat|life support/.test(t))return categories[2];
     if(/induction|onboarding/.test(t))return categories[5];
     if(/manager|management|leadership|supervis|appraisal/.test(t)&&!/manual handling|traffic management|dust management/.test(t))return categories[6];
     if(/silica|dust|asbestos|abrasive|manual handling|safety|hazard|risk assessment|fire|\bppe\b|confined space|working at height|coshh/.test(t))return categories[0];
@@ -16,7 +16,7 @@
     return categories[7];
   }
   function provider(value){const p=clean(value);if(/^pro\s*trainings(?:\.uk)?$/i.test(p))return 'ProTrainings';if(/^rrta(?: academy)?$|^rapid response(?: training academy)?$/i.test(p))return 'RRTA Academy';return p||'Not specified';}
-  function art(title,cat){if(cat===categories[7])return 'unclassified';if(/silica|dust/i.test(title))return 'dust';if(cat===categories[2])return 'firstaid';if(cat===categories[0]||cat===categories[1])return 'technical';return 'professional';}
+  function art(title,cat){if(/\baed\b|defibrillat/i.test(title))return 'aed';if(cat===categories[7])return 'unclassified';if(/silica|dust/i.test(title))return 'dust';if(cat===categories[2])return 'firstaid';if(cat===categories[0]||cat===categories[1])return 'technical';return 'professional';}
   function normalCourse(c){
     const title=clean(c.title)||'Untitled course',cat=category(title,c.category);
     const minutes=Number(c.duration_minutes);
@@ -48,5 +48,5 @@
     const q=clean(opts.query).toLowerCase();
     return items.filter(c=>(!opts.category||c.category===opts.category)&&(!opts.provider||c.provider===opts.provider)&&(!opts.status||c.status===opts.status)&&(!opts.kind||c.kind===opts.kind)&&(!q||[c.title,c.provider,c.category,c.description].join(' ').toLowerCase().includes(q)));
   }
-  return {categories,build,filter,category,assignable,selectedAssignment};
+  return {categories,build,filter,category,art,provider,assignable,selectedAssignment};
 });
