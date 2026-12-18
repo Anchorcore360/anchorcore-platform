@@ -114,3 +114,7 @@ Pilot data is stored in Netlify Database tables `scorm_pilot_sessions` and `scor
   - a mock supplier that is denied until approved and then cannot reach the parent;
   - mobile layout;
   - the management pages.
+
+## Supplier-provided sample permission (synthetic pilot only)
+
+An administrator may use **Approve sample test only** when the supplier has supplied a sample specifically for LMS testing. Record the permission and type `APPROVE SAMPLE`. This leaves employee data-sharing and commercial licence reviews unchanged. For each exact HTTPS origin, verify supplier ownership and that the supplied sample actually requests it at runtime; record the evidence and confirm the sample-only origin. These origins are tagged `sample_approved`, usable only with a `sample_pilot` supplier, and are not promoted when the supplier receives reviewed approval. No publishing or official record creation is enabled. Do not approve any unrelated origin; suspend the supplier or revoke the origin to block new pilot sessions.
