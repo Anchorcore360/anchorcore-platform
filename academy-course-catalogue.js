@@ -28,7 +28,7 @@
     return {id:clean(p.package),kind:'staged',title,category:cat,provider:provider(p.supplier?.name||''),status:validated?'Private pilot':'Needs validation',description:validated?'Validated SCORM package, available for isolated administrator testing.':'Uploaded package awaiting successful validation.',minutes:null,art:art(title,cat),copies,raw:p};
   }
   function build(courses,packages){
-    const active=(packages||[]).filter(p=>!p.archived);
+    const active=(packages||[]).filter(p=>!p.archived&&p.validation_status==='validated');
     const live=(courses||[]).map(normalCourse);
     // Suppress only confirmed same-owner identical ZIPs, never group by similar course titles.
     const byId=new Map(active.map(p=>[p.package,p])),seen=new Set(),staged=[];
@@ -42,9 +42,11 @@
     }
     return [...live,...staged].sort((a,b)=>a.title.localeCompare(b.title)||a.kind.localeCompare(b.kind));
   }
+  function assignable(c){return !!(c&&c.id&&c.is_active===true&&c.is_test!==true&&clean(c.launch_url));}
+  function selectedAssignment(courses,requested){return (courses||[]).find(c=>assignable(c)&&String(c.id)===String(requested||''))?.id||'';}
   function filter(items,opts={}){
     const q=clean(opts.query).toLowerCase();
     return items.filter(c=>(!opts.category||c.category===opts.category)&&(!opts.provider||c.provider===opts.provider)&&(!opts.status||c.status===opts.status)&&(!opts.kind||c.kind===opts.kind)&&(!q||[c.title,c.provider,c.category,c.description].join(' ').toLowerCase().includes(q)));
   }
-  return {categories,build,filter,category};
+  return {categories,build,filter,category,assignable,selectedAssignment};
 });
