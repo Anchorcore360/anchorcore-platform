@@ -560,3 +560,63 @@ test('preview routing refuses Academy APIs on content host and content URLs on A
   const head=await h.call('HEAD',contentPath(s.launch_url),null,{token:null,origin:previewSandbox.sandboxOrigin});
   assert.equal(head.status,200);assert.equal(head.headers.get('content-security-policy'),s.expected_launch_csp);
 });
+
+
+test('staged integration mapping verifies distinct catalogue IDs and never publishes or writes learner data', async () => {
+  const h = harness();
+  await setupPackage(h);
+  const onlineId = '12345678-1234-4234-8234-123456789012';
+  h.sb.integrationTarget = async (kind, id) => kind === 'online' && id === onlineId ? { id, title: 'Example course', provider: 'Example supplier' } : kind === 'accreditation' && id === '42' ? { id, description: 'Example accreditation' } : null;
+  const supplier = (await h.call('POST', '/api/scorm/manage/supplier/create', { name: 'Example supplier' })).data;
+  const request = { package: PKG, title: 'Example course', online_course_id: onlineId, accreditation_catalog_id: '42' };
+  const route = '/api/scorm/manage/package/integration-draft';
+  assert.equal((await h.call('POST', route, request)).status, 409, 'link supplier before drafting');
+  await h.call('POST', '/api/scorm/manage/package/link-supplier', { package: PKG, supplier_id: supplier.id });
+  assert.equal((await h.call('POST', route, {...request, online_course_id:'42'})).status, 400);
+  assert.equal((await h.call('POST', route, {...request, accreditation_catalog_id:onlineId})).status, 400);
+  assert.equal((await h.call('POST', route, {...request, accreditation_catalog_id:'99'})).status, 400);
+  assert.equal((await h.call('POST', route, request, {token:'t2'})).status, 403);
+  const saved = await h.call('POST', route, request);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.draft.state, 'draft');
+  assert.equal(saved.data.draft.online_course_id, onlineId);
+  assert.equal(saved.data.draft.accreditation_catalog_id, '42');
+  assert.equal(saved.data.publishing_enabled, false);
+  const listed = (await h.call('GET','/api/scorm/manage/packages')).data.packages.find(p=>p.package===PKG);
+  assert.equal(listed.integration_draft.accreditation_catalog_id,'42');
+  assert.equal((await h.call('POST','/api/scorm/manage/package/publish',{package:PKG})).status,423);
+  await h.call('POST','/api/scorm/manage/package/link-supplier',{package:PKG,supplier_id:null});
+  assert.equal((await h.call('GET','/api/scorm/manage/packages')).data.packages.find(p=>p.package===PKG).integration_draft,null);
+});
+
+test('supplier mixed-version completion trace accepts valid SCORM 1.2 result and saves it independently of invalid extension fields', async () => {
+  const h = harness();
+  await setupPackage(h);
+  const s = (await h.call('POST','/api/scorm/pilot/session',{package:PKG})).data;
+  const emitted = [];
+  const api = scorm12Runtime({}, m=>emitted.push(m));
+  api.LMSInitialize('');
+  api.LMSSetValue('cmi.core.lesson_status','incomplete');
+  const supplier = [
+    ['cmi.objectives.0.score.raw',91],['cmi.objectives.0.success_status','passed'],
+    ['cmi.objectives.0.completion_status','completed'],['cmi.completion_status','completed'],
+    ['cmi.success_status','passed'],['cmi.credit','credit'],['cmi.score.raw','91'],
+    ['cmi.core.lesson_status','passed'],['cmi.core.score.raw',91],
+    ['cmi.core.credit','example-certificate-number']
+  ];
+  for(const [key,value] of supplier)api.LMSSetValue(key,value);
+  api.LMSCommit('');
+  const send = message=>h.call('POST','/api/scorm/pilot/commit',{token:s.token,message});
+  assert.equal((await send(emitted[0])).status,200);
+  const saved=await send(emitted[1]);
+  assert.equal(saved.status,200);
+  assert.equal(saved.data.attempt.lesson_status,'passed');
+  assert.equal(saved.data.attempt.score_raw,'91');
+  const duplicate=await send(emitted[1]);
+  assert.equal(duplicate.data.duplicate,true);
+  assert.equal(duplicate.data.attempt.commit_count,1);
+  assert.equal(duplicate.data.attempt.score_raw,'91');
+  const overview=await h.call('GET','/api/scorm/pilot/attempts?package='+PKG);
+  assert.equal(overview.data.attempts[0].score_raw,'91');
+  assert.equal(overview.data.attempts[0].official,false);
+});

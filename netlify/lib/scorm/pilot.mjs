@@ -277,9 +277,9 @@ export async function commitPilot({ repo, user, body, now = () => Date.now() }) 
   if (type === 'csp') { await recordCspReport({ repo, token, report: msg, now }); return { ok: true }; }
   const seq = Number(msg.seq);
   if (!['initialize', 'commit', 'finish'].includes(type) || !Number.isInteger(seq) || seq < 1 || seq > 1e7) throw new HttpError(400, 'invalid_message', 'Unsupported pilot message.');
-  if (seq <= (session.last_seq || 0)) return { ok: true, duplicate: true };
   const attempt = await repo.getAttempt(session.attempt_id);
   if (!attempt || attempt.owner_id !== user.id) throw new HttpError(404, 'attempt_not_found', 'Pilot attempt not found.');
+  if (seq <= (session.last_seq || 0)) return { ok: true, duplicate: true, attempt: attemptSummary(attempt) };
   if (attempt.closed) throw new HttpError(409, 'attempt_closed', 'This pilot attempt is already finished.');
   await repo.updateSession(session.id, { last_seq: seq });
   if (type === 'initialize') return { ok: true, attempt: attemptSummary(attempt) };
@@ -330,3 +330,4 @@ export async function resetPilot({ repo, user, pkg }) {
   await repo.audit(user.id, 'pilot_attempt_reset', 'package', pkg, {});
   return { ok: true };
 }
+

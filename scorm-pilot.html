@@ -32,10 +32,10 @@ table{width:100%;border-collapse:collapse;font-size:12px}td,th{border-bottom:1px
     <h2>Package</h2><div id="title" style="font-weight:700"></div>
     <h2>Synthetic learner</h2><dl><dt>ID</dt><dd id="lid"></dd><dt>Name</dt><dd id="lname"></dd></dl>
     <h2>Isolation</h2><dl><dt>Sandbox</dt><dd id="mode"></dd><dt>Remote origins</dt><dd id="origins"></dd><dt>Session ends</dt><dd id="expires"></dd></dl>
-    <h2>Live SCORM state</h2><dl><dt>Bridge</dt><dd id="bridge">waiting for content</dd><dt>Rejected messages</dt><dd id="rejected">0</dd><dt>Status</dt><dd id="lstatus">—</dd><dt>Score</dt><dd id="score">—</dd><dt>Bookmark</dt><dd id="loc">—</dd><dt>Suspend data</dt><dd id="susp">—</dd><dt>Exit</dt><dd id="exit">—</dd><dt>Commits</dt><dd id="commits">0</dd><dt>Last save</dt><dd id="saved">—</dd></dl>
+    <h2>Live SCORM state</h2><dl><dt>Bridge</dt><dd id="bridge">waiting for content</dd><dt>Rejected messages</dt><dd id="rejected">0</dd><dt>Status</dt><dd id="lstatus">—</dd><dt>Score</dt><dd id="score">—</dd><dt>Bookmark</dt><dd id="loc">—</dd><dt>Suspend data</dt><dd id="susp">—</dd><dt>Exit</dt><dd id="exit">—</dd><dt>Saved commits</dt><dd id="commits">0</dd><dt>Record updated</dt><dd id="saved">—</dd></dl>
     <h2>Blocked at runtime</h2><p class="note">Requests the package tried to make that the CSP blocked. These are the package's actual network dependencies; approve them only after verifying with the supplier.</p><ul id="blocked" class="blocked"><li data-none>None so far</li></ul>
     <h2>Actions</h2>
-    <div class="row"><button id="relaunch" class="secondary" type="button">Relaunch (resume)</button><button id="reset" class="secondary" type="button">Reset pilot attempts</button></div>
+    <div class="row"><button id="refreshSaved" class="secondary" type="button">Refresh saved result</button><button id="relaunch" class="secondary" type="button">Relaunch (resume)</button><button id="reset" class="secondary" type="button">Reset pilot attempts</button></div>
     <h2>Pilot attempts</h2><table><thead><tr><th>#</th><th>Status</th><th>Score</th><th>Time</th><th>State</th></tr></thead><tbody id="attempts"></tbody></table>
   </aside>
 </div>
@@ -48,19 +48,19 @@ var db=supabase.createClient('https://qgbpotjqggeodxqcwkgj.supabase.co','sb_publ
 var $=function(id){return document.getElementById(id)};
 var statusEl=$('status'),frame=$('player');
 var pkg=(new URLSearchParams(location.search).get('package')||'').toLowerCase();
-var session=null,bridge=null,commits=0,blocked={};
+var session=null,bridge=null,blocked={};
 var SANDBOX={'opaque-origin':'allow-scripts allow-forms','separate-origin':'allow-scripts allow-forms allow-same-origin'};
 function set(id,t){$(id).textContent=t==null||t===''?'—':String(t)}
 async function token(){var s=(await db.auth.getSession()).data.session;if(!s||!s.access_token)throw Error('Your session has expired. Sign in again.');return s.access_token}
 async function api(method,route,body,keepalive){var r=await fetch(route,{method:method,keepalive:!!keepalive,headers:Object.assign({Authorization:'Bearer '+await token()},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});var d=await r.json().catch(function(){return{error:'Unreadable response.'}});if(!r.ok)throw Object.assign(Error(d.error||('HTTP '+r.status)),{status:r.status,data:d});return d}
 function showBlocked(o,dir){var k=o+' ('+dir+')';if(blocked[k])return;blocked[k]=1;var ul=$('blocked');if(ul.firstChild&&ul.firstChild.dataset.none!==undefined)ul.textContent='';var li=document.createElement('li');li.textContent=k;ul.appendChild(li)}
-function applyAttempt(a){if(!a)return;set('lstatus',a.lesson_status);set('score',a.score_raw);set('loc',a.lesson_location);set('susp',a.has_suspend_data?a.suspend_data_bytes+' characters':'');set('exit',a.exit_mode)}
-async function loadAttempts(){try{var d=await api('GET','/api/scorm/pilot/attempts?package='+encodeURIComponent(pkg)+(session?'&token='+encodeURIComponent(session.token):''));var tb=$('attempts');tb.textContent='';(d.attempts||[]).forEach(function(a){var tr=document.createElement('tr');[a.attempt_no,a.lesson_status,a.score_raw||'—',a.total_time,a.closed?'finished':'open'].forEach(function(v){var td=document.createElement('td');td.textContent=String(v);tr.appendChild(td)});tb.appendChild(tr)});((d.session&&d.session.reports)||[]).forEach(function(r){showBlocked(r.origin,r.directive)})}catch(e){}}
+function applyAttempt(a){if(!a)return;set('commits',a.commit_count||0);set('saved',a.commit_count&&a.updated_at?new Date(a.updated_at).toLocaleTimeString():'');set('lstatus',a.lesson_status);set('score',a.score_raw);set('loc',a.lesson_location);set('susp',a.has_suspend_data?a.suspend_data_bytes+' characters':'');set('exit',a.exit_mode)}
+async function loadAttempts(){try{var d=await api('GET','/api/scorm/pilot/attempts?package='+encodeURIComponent(pkg)+(session?'&token='+encodeURIComponent(session.token):''));var current=session&&(d.attempts||[]).find(function(a){return a.id===session.attempt.id});if(current)applyAttempt(current);var tb=$('attempts');tb.textContent='';(d.attempts||[]).forEach(function(a){var tr=document.createElement('tr');[a.attempt_no,a.lesson_status,a.score_raw||'—',a.total_time,a.closed?'finished':'open'].forEach(function(v){var td=document.createElement('td');td.textContent=String(v);tr.appendChild(td)});tb.appendChild(tr)});((d.session&&d.session.reports)||[]).forEach(function(r){showBlocked(r.origin,r.directive)});return true}catch(e){return false}}
 async function onMessage(msg){
   if(msg.type==='csp'){showBlocked(msg.blocked||'unknown',msg.directive||'');}
   if(msg.type==='initialize')set('bridge','connected · LMSInitialize called');
   var r=await api('POST','/api/scorm/pilot/commit',{token:session.token,message:msg},true);
-  if(msg.type==='commit'||msg.type==='finish'){commits++;set('commits',commits);set('saved',new Date().toLocaleTimeString());applyAttempt(r.attempt)}
+  if(msg.type==='commit'||msg.type==='finish'){applyAttempt(r.attempt);if(!r.attempt)loadAttempts()}
   if(msg.type==='finish'){set('bridge','finished (LMSFinish)');loadAttempts()}
   return r;
 }
@@ -99,11 +99,12 @@ async function launch(){
   set('mode',session.sandbox_mode==='separate-origin'?'Separate origin ('+session.content_origin+')':'Opaque-origin sandbox (no access to RRTA storage or page)');
   set('origins',session.allowed_origins.length?session.allowed_origins.join(', '):'None (default deny)');
   set('expires',new Date(session.expires_at).toLocaleTimeString());
-  commits=0;set('commits',0);set('bridge','waiting for content');applyAttempt(session.attempt);
+  set('bridge','waiting for content');applyAttempt(session.attempt);
   await verifyIsolation(session);
   startFrame(session);
   $('layout').hidden=false;statusEl.hidden=true;loadAttempts();
 }
+$('refreshSaved').onclick=async function(){var b=$('refreshSaved');b.disabled=true;try{b.textContent=await loadAttempts()?'Saved result refreshed':'Could not refresh — retry'}finally{b.disabled=false;setTimeout(function(){b.textContent='Refresh saved result'},3000)}};
 $('relaunch').onclick=function(){launch().catch(function(e){statusEl.hidden=false;statusEl.textContent=e.message})};
 $('reset').onclick=async function(){if(!confirm('Close all open pilot attempts for this package? The next launch starts a fresh synthetic attempt. Pilot data only; nothing official is affected.'))return;try{if(bridge)bridge.destroy();frame.src='about:blank';await api('POST','/api/scorm/pilot/reset',{package:pkg});await launch()}catch(e){statusEl.hidden=false;statusEl.textContent=e.message}};
 $('full').onclick=async function(){try{if(document.fullscreenElement)await document.exitFullscreen();else await frame.requestFullscreen()}catch(e){}};
@@ -118,3 +119,4 @@ $('full').onclick=async function(){try{if(document.fullscreenElement)await docum
 })();
 </script>
 </body></html>
+

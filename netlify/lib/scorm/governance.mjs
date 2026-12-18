@@ -152,6 +152,7 @@ export async function listManagedPackages({ sb, store, repo, user }) {
       dependency_scan_current: !!rec.dependency_scan,
       launch_url: status?.report?.launch_url || null,
       publishing: publishingState(rec, attempts),
+      integration_draft: integrationDraft(rec),
       pilot: { attempts: attempts.length, latest: attemptSummary(attempts[0]) }
     });
   }
@@ -225,7 +226,48 @@ export function publishingState(rec, attempts = []) {
   if (!PUBLISHING_ENABLED) blockers.push('Publishing is disabled in this release. A reviewed code change is required to enable it after the checks below are verified.');
   for (const i of items) if (!i.checked) blockers.push('Not yet verified: ' + i.label);
   if (!finishedPilot) blockers.push('No finished pilot attempt has been recorded for this package.');
+  const draft = integrationDraft(rec);
+  if (!draft?.online_course_id || !draft?.accreditation_catalog_id) blockers.push('An explicit online course and accreditation catalogue mapping is required.');
+  blockers.push('A verified supplier result and original certificate retrieval mechanism must be integrated before automatic compliance records are enabled.');
   return { enabled: false, publishing_available: PUBLISHING_ENABLED, items, evidence: { finished_pilot_attempt: finishedPilot }, blockers };
+}
+
+// This is a private, fingerprint-bound configuration draft, not a published mapping.
+// The matrix is backed by accreditation_catalog; online_courses uses a UUID.
+// Never infer one from the other, nor write learner data from this preparation flow.
+export function integrationDraft(rec) {
+  const d = rec?.publish_checks?.integration_draft;
+  if (!d || !rec.sha256 || d.package_sha256 !== rec.sha256 || d.supplier_id !== rec.supplier_id) return null;
+  return d;
+}
+
+export async function saveIntegrationDraft({ repo, store, sb, user, body }) {
+  const pkg = requirePkg(body?.package);
+  const { rec, status } = await ownedRecord(repo, store, user, pkg);
+  if (rec.archived || status?.status !== 'validated' || !rec.sha256 || status.sha256 !== rec.sha256 || !rec.supplier_id) {
+    throw new HttpError(409, 'not_ready', 'Validate the package, link its supplier and ensure it is not archived before preparing a mapping.');
+  }
+  const title = cleanText(body?.title, 160);
+  if (title.length < 2) throw new HttpError(400, 'invalid_title', 'Enter a course title.');
+  const onlineId = String(body?.online_course_id || '').toLowerCase();
+  const accreditationId = String(body?.accreditation_catalog_id || '');
+  if (onlineId && !UUID.test(onlineId)) throw new HttpError(400, 'invalid_online_id', 'Choose a valid online course.');
+  if (accreditationId && !/^[1-9][0-9]{0,18}$/.test(accreditationId)) throw new HttpError(400, 'invalid_accreditation_id', 'Choose a valid accreditation.');
+  const [online, accreditation] = await Promise.all([
+    onlineId ? sb.integrationTarget('online', onlineId) : null,
+    accreditationId ? sb.integrationTarget('accreditation', accreditationId) : null
+  ]);
+  if ((onlineId && !online) || (accreditationId && !accreditation)) throw new HttpError(400, 'catalogue_target_missing', 'Selected catalogue item is unavailable or inactive.');
+  const d = {
+    state: 'draft', package_sha256: rec.sha256, supplier_id: rec.supplier_id, title,
+    online_course_id: onlineId || null, online_course_title: online?.title || null,
+    accreditation_catalog_id: accreditationId || null, accreditation_title: accreditation?.description || null,
+    certificate_source: 'supplier_original', verification: 'supplier_confirmation_required',
+    updated_at: new Date().toISOString(), updated_by: user.id
+  };
+  await repo.upsertPackage({ package_id: pkg, publish_checks: { ...(rec.publish_checks || {}), integration_draft: d } });
+  await repo.audit(user.id, 'integration_draft_saved', 'package', pkg, { online_course_id: d.online_course_id, accreditation_catalog_id: d.accreditation_catalog_id });
+  return { draft: d, publishing_enabled: false };
 }
 
 export async function setPublishCheck({ repo, store, user, body }) {
@@ -271,3 +313,4 @@ export async function requestDelete({ repo, store, user, body, sb }) {
   await repo.audit(user.id, 'delete_deferred', 'package', pkg, { checks: checks.map(c => [c.check, c.passed]) });
   throw Object.assign(new HttpError(409, 'deletion_deferred', 'Deletion is deferred: safe deletion cannot be guaranteed yet. Archive the package instead; nothing has been deleted.'), { extra: { checks } });
 }
+

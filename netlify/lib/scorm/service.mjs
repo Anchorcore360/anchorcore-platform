@@ -28,6 +28,20 @@ export function createSupabase({ url, apiKey, token, fetchImpl = fetch }) {
       const u = await r.json().catch(() => null);
       return u && typeof u.id === 'string' && UUID.test(u.id) ? u : null;
     },
+    // Only the two catalogue tables needed for a staged mapping; never learner data.
+    async integrationTarget(kind, id) {
+      const targets = {
+        online: { table: 'online_courses', select: 'id,title,provider', filter: 'is_active' },
+        accreditation: { table: 'accreditation_catalog', select: 'id,module_code,description', filter: 'active' }
+      };
+      if (!Object.hasOwn(targets, kind)) throw new HttpError(400, 'invalid_target', 'Unknown catalogue type.');
+      const t = targets[kind];
+      const query = new URLSearchParams({ select: t.select, id: 'eq.' + id, [t.filter]: 'eq.true', limit: '1' });
+      const r = await fetchImpl(`${url}/rest/v1/${t.table}?${query}`, { headers: headers() });
+      if (!r.ok) throw new HttpError(502, 'catalogue_unavailable', 'Unable to verify catalogue access.');
+      const rows = await r.json();
+      return Array.isArray(rows) ? rows[0] || null : null;
+    },
     async canManageAcademy() {
       const r = await fetchImpl(`${url}/rest/v1/rpc/can_manage_academy`, { method: 'POST', headers: headers({ 'Content-Type': 'application/json' }), body: '{}' });
       if (!r.ok) return false;
@@ -186,3 +200,4 @@ export function publicRecord(rec) {
   const { sha256, first_seen_at, ...rest } = rec;
   return rest;
 }
+

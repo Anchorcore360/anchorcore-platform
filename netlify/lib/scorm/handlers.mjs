@@ -59,7 +59,7 @@ export function pilotHandler(deps) {
   };
 }
 
-const PACKAGE_ACTIONS = { rename: gov.renamePackage, archive: gov.archivePackage, 'link-supplier': gov.linkSupplier, rescan: gov.rescanPackage, 'publish-check': gov.setPublishCheck, publish: gov.requestPublish, delete: gov.requestDelete };
+const PACKAGE_ACTIONS = { rename: gov.renamePackage, archive: gov.archivePackage, 'link-supplier': gov.linkSupplier, rescan: gov.rescanPackage, 'publish-check': gov.setPublishCheck, 'integration-draft': gov.saveIntegrationDraft, publish: gov.requestPublish, delete: gov.requestDelete };
 const SUPPLIER_ACTIONS = { create: gov.createSupplier, update: gov.updateSupplier, status: gov.setSupplierStatus, 'add-origin': gov.addSupplierOrigin, 'revoke-origin': gov.revokeSupplierOrigin };
 
 /** deps: { repo, store, authenticate(req) => {sb,user} } */
@@ -86,3 +86,4 @@ export function manageHandler(deps) {
     }
   };
 }
+

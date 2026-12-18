@@ -31,7 +31,7 @@ code{font-size:12px;word-break:break-all}
 'use strict';
 var db=supabase.createClient('https://qgbpotjqggeodxqcwkgj.supabase.co','sb_publishable_J1yPM1Hi7INCX2m7rp3PdA_JdQ46FRS');
 var statusEl=document.getElementById('status'),list=document.getElementById('list'),showArchived=document.getElementById('showArchived');
-var suppliers=[],packages=[];
+var suppliers=[],packages=[],catalogue=null;
 function el(tag,attrs,kids){var e=document.createElement(tag);for(var k in attrs||{}){if(k==='text')e.textContent=attrs[k];else if(k==='class')e.className=attrs[k];else if(k.slice(0,2)==='on')e[k]=attrs[k];else e.setAttribute(k,attrs[k])}(kids||[]).forEach(function(c){if(c)e.appendChild(typeof c==='string'?document.createTextNode(c):c)});return e}
 async function api(method,route,body){var s=(await db.auth.getSession()).data.session;if(!s)throw Error('Your session has expired. Sign in again.');var r=await fetch(route,{method:method,headers:Object.assign({Authorization:'Bearer '+s.access_token},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});var d=await r.json().catch(function(){return{error:'Unreadable response.'}});if(!r.ok)throw Object.assign(Error(d.error||('HTTP '+r.status)),{data:d,status:r.status});return d}
 function msgBox(){return el('p',{class:'msg',role:'status'})}
@@ -56,6 +56,36 @@ function publishGate(p){
   gate.appendChild(el('button',{disabled:'disabled',title:'Publishing is disabled until real playback, supplier data/licensing and completion reporting are verified and a reviewed release enables it.',text:'Publish to learners (disabled)'}));
   gate.appendChild(box);return gate;
 }
+async function loadCatalogue(){
+  if(catalogue)return catalogue;
+  var r=await Promise.all([db.from('online_courses').select('id,title,provider').eq('is_active',true).order('title'),db.from('accreditation_catalog').select('id,module_code,description').eq('active',true).order('description')]);
+  if(r.some(function(x){return x.error}))throw Error('Unable to read the existing catalogues. Check your Academy access.');
+  catalogue={online:r[0].data||[],accreditations:r[1].data||[]};return catalogue;
+}
+function integrationPanel(p){
+  var d=p.integration_draft||{},box=msgBox(),details=el('details',{},[el('summary',{text:'Learner assignment and certificate setup'})]);
+  var title=el('input',{type:'text',maxlength:'160',style:'width:100%','aria-label':'Course title'});title.value=d.title||p.display_name;
+  var online=el('select',{'aria-label':'Online course',style:'width:100%'}),acc=el('select',{'aria-label':'Compliance accreditation',style:'width:100%'});
+  var save=el('button',{class:'secondary',text:'Save setup draft',disabled:'disabled',onclick:async function(){
+    save.disabled=true;try{var r=await api('POST','/api/scorm/manage/package/integration-draft',{package:p.package,title:title.value,online_course_id:online.value||null,accreditation_catalog_id:acc.value||null});p.integration_draft=r.draft;say(box,'Draft saved privately. No learner assignments, catalogue entries or certificates have been created.')}catch(e){say(box,e.message,true)}finally{save.disabled=false}
+  }});
+  details.appendChild(el('p',{class:'muted',text:'Prepare the connection to your existing Course Library, Learning Matrix and compliance accreditation. The original supplier certificate will be required; no pilot result becomes official.'}));
+  details.appendChild(el('div',{class:'gate'},[
+    el('p',{},[el('label',{},['Course title',title])]),
+    el('p',{},[el('label',{},['Online course (learner assignments)',online])]),
+    el('p',{},[el('label',{},['Accreditation (compliance matrix and learner evidence)',acc])]),
+    el('p',{class:'muted',text:'Certificate method: original supplier PDF, verified against a supplier result. Automatic retrieval and publishing are not enabled.'}),save,box
+  ]));
+  var loaded=false;
+  details.ontoggle=async function(){if(!details.open||loaded)return;try{
+    var c=await loadCatalogue();online.replaceChildren(el('option',{value:'',text:'New online course required — not created yet'}));acc.replaceChildren(el('option',{value:'',text:'New accreditation required — not created yet'}));
+    c.online.forEach(function(x){online.appendChild(el('option',{value:x.id,text:x.title+' ('+x.provider+')'}))});
+    c.accreditations.forEach(function(x){acc.appendChild(el('option',{value:String(x.id),text:(x.module_code?x.module_code+' — ':'')+x.description}))});
+    function restore(sel,id){if(!id)return;if(Array.from(sel.options).some(function(o){return o.value===String(id)}))sel.value=String(id);else{say(box,'A previously mapped item is no longer available. Choose a new target before saving.',true)}}
+    restore(online,d.online_course_id);restore(acc,d.accreditation_catalog_id);loaded=true;save.disabled=p.archived||p.validation_status!=='validated'||!p.supplier;
+  }catch(e){say(box,e.message,true)}};
+  return details;
+}
 function card(p){
   var box=msgBox();
   var head=el('div',{class:'row'},[el('span',{class:'badge warn',text:'PRIVATE STAGING'}),el('span',{class:'badge '+(p.validation_status==='validated'?'ok':'fail'),text:p.validation_status.toUpperCase()}),p.archived?el('span',{class:'badge',text:'ARCHIVED'}):null,p.duplicates.length?el('span',{class:'badge fail',text:'DUPLICATE ×'+(p.duplicates.length+1)}):null,p.supplier?el('span',{class:'badge '+(p.supplier.status==='approved'?'ok':'warn'),text:'Supplier: '+p.supplier.name+' ('+p.supplier.status+')'}):null]);
@@ -72,6 +102,7 @@ function card(p){
   var pilotInfo=el('p',{class:'muted',text:pl?'Pilot attempt '+pl.attempt_no+': '+pl.lesson_status+(pl.score_raw?' · score '+pl.score_raw:'')+' · '+(pl.closed?'finished':'open')+' · synthetic learner '+pl.synthetic_learner_id+' (pilot data only, not official)':'No pilot attempts yet.'});
   return el('section',{class:'card'},[head,el('div',{class:'row',style:'margin-top:10px'},[name,rename,archive]),el('p',{class:'muted',text:'Package reference '+p.package+(p.original_title&&p.original_title!==p.display_name?' · manifest title: '+p.original_title:'')+(p.launch_url?' · launch: '+p.launch_url:'')}),dup,el('div',{class:'row'},[pilot,sel,link]),pilotInfo,box,
     el('details',{},[el('summary',{text:'Remote dependencies'}),scanTable(p.dependency_scan),el('div',{class:'row'},[rescan])]),
+    integrationPanel(p),
     el('details',{},[el('summary',{text:'Publishing approval (gated)'}),publishGate(p)]),
     el('details',{},[el('summary',{text:'Deletion'}),el('p',{class:'muted',text:'Only archived staged packages that are not referenced by any published course or assignment may ever be deleted, and only by an Academy administrator with explicit confirmation. Deletion is deferred in this release because those references cannot yet be verified safely; requests are checked and recorded but nothing is deleted.'}),del])]);
 }
@@ -81,3 +112,4 @@ showArchived.onchange=render;
 (async function(){try{var u=await db.auth.getUser();if(u.error||!u.data.user)throw Error('Sign in to the Academy first.');var p=await db.rpc('can_manage_academy');if(p.error||p.data!==true)throw Error('Academy administrator access is required.');await load()}catch(e){statusEl.textContent=e.message||String(e)}})();
 })();
 </script></body></html>
+
