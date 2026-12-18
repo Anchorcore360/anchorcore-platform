@@ -368,6 +368,36 @@ test('CSP reports record origins only, de-duplicated and capped', async () => {
 
 // ---------------------------------------------------------------- governance
 
+test('sample pilot approval is explicit and does not mark data or licence reviewed', async () => {
+  const h = harness();
+  await setupPackage(h, syntheticRemoteWrapperFiles());
+  const sup = (await h.call('POST', '/api/scorm/manage/supplier/create', { name: 'Sample Supplier' })).data;
+  assert.equal((await h.call('POST', '/api/scorm/manage/package/link-supplier', { package: PKG, supplier_id: sup.id })).status, 200);
+  assert.deepEqual((await h.call('POST', '/api/scorm/pilot/session', { package: PKG })).data.allowed_origins, []);
+  const change = { supplier_id: sup.id, status: 'sample_pilot', confirm: 'APPROVE SAMPLE', confirm_sample_only: true, sample_evidence: 'Supplier supplied course for synthetic LMS testing.' };
+  assert.equal((await h.call('POST', '/api/scorm/manage/supplier/status', { ...change, confirm_sample_only: false })).status, 400);
+  const res = await h.call('POST', '/api/scorm/manage/supplier/status', change);
+  assert.equal(res.data.status, 'sample_pilot');
+  assert.equal(res.data.data_sharing_reviewed, false);
+  assert.equal(res.data.licensing_confirmed, false);
+  const origin = { supplier_id: sup.id, origin: MOCK_SUPPLIER_ORIGIN, justification: 'Supplier sample origin observed blocked at runtime.' };
+  assert.equal((await h.call('POST', '/api/scorm/manage/supplier/add-origin', { ...origin, confirm_exact: true })).status, 400);
+  assert.equal((await h.call('POST', '/api/scorm/manage/supplier/add-origin', { ...origin, confirm_sample_exact: true })).data.status, 'sample_approved');
+  const session = (await h.call('POST', '/api/scorm/pilot/session', { package: PKG })).data;
+  assert.deepEqual(session.allowed_origins, [MOCK_SUPPLIER_ORIGIN]);
+  const csp = (await h.call('GET', contentPath(session.launch_url), null, { token: null })).headers.get('content-security-policy');
+  assert.match(csp, /frame-src \S+ https:\/\/player\.mock-supplier\.co\.uk;/);
+  assert.doesNotMatch(csp, /allow-same-origin/);
+  const origins = await h.repo.listOrigins(sup.id);
+  assert.deepEqual(allowedOriginsFor({ supplier: res.data, origins }), [MOCK_SUPPLIER_ORIGIN]);
+  assert.deepEqual(allowedOriginsFor({ supplier: { ...res.data, status: 'approved' }, origins }), []);
+  assert.deepEqual(allowedOriginsFor({ supplier: { ...res.data, status: 'suspended' }, origins }), []);
+  assert.equal((await h.call('POST', '/api/scorm/manage/supplier/status', { supplier_id: sup.id, status: 'approved', confirm: 'APPROVE' })).status, 409);
+  await h.call('POST', '/api/scorm/manage/supplier/update', { supplier_id: sup.id, data_sharing_reviewed: true });
+  assert.equal((await h.call('POST', '/api/scorm/manage/supplier/status', { supplier_id: sup.id, status: 'approved', confirm: 'APPROVE' })).data.status, 'approved');
+  assert.deepEqual((await h.call('POST', '/api/scorm/pilot/session', { package: PKG })).data.allowed_origins, [], 'sample permission is not promoted');
+});
+
 test('supplier approval is admin-gated, explicit and never derived from scanned hosts', async () => {
   const h = harness();
   await setupPackage(h, syntheticRemoteWrapperFiles());
