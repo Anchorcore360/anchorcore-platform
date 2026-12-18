@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { previewPair, guardPreviewSandbox } from '../netlify/lib/scorm/preview-sandbox.mjs';
 import { normaliseOrigin, allowedOriginsFor } from '../netlify/lib/scorm/origins.mjs';
 import { classifyDependencies } from '../netlify/lib/scorm/dependencies.mjs';
 import { scorm12Runtime, validateSnapshot, finaliseAttempt, addTimespan, buildShim } from '../netlify/lib/scorm/runtime12.mjs';
@@ -523,4 +524,39 @@ test('regression: SCORM pages parse and keep the existing preview, upload and va
   const pilot = fs.readFileSync(new URL('../scorm-pilot.html', import.meta.url), 'utf8');
   assert.ok(!/allow-same-origin['"]\s*\)/.test(pilot) && pilot.includes("'opaque-origin':'allow-scripts allow-forms'"));
   assert.match(pilot, /PILOT PLAYBACK/);
+});
+
+test('preview sandbox uses only the verified Git preview deploy pair', () => {
+  const id='a'.repeat(24), app='https://deploy-preview-25--rrtalearningplatform.netlify.app', sandbox='https://'+id+'--rrtalearningplatform.netlify.app';
+  const env={CONTEXT:'deploy-preview',HEAD:'fix/scorm-sample-only-pilot-20261218',SITE_NAME:'rrtalearningplatform',REVIEW_ID:'25',DEPLOY_ID:id,DEPLOY_PRIME_URL:app,DEPLOY_URL:sandbox};
+  assert.deepEqual(previewPair(env),{appOrigin:app,sandboxOrigin:sandbox});
+  assert.equal(previewPair({...env,CONTEXT:'production'}),null);
+  assert.equal(previewPair({...env,HEAD:'other'}),null);
+  assert.throws(()=>previewPair({...env,DEPLOY_URL:app}),/refusing/i);
+});
+test('content guard denies login, privileged APIs and default function URLs; preserves exact content policy', async () => {
+  const pair={appOrigin:APP,sandboxOrigin:'https://sandbox.rrta-test.co.uk'};
+  let calls=0;
+  const ctx={next:async req=>{calls++;assert.equal(req.headers.get('cookie'),null);assert.equal(req.headers.get('authorization'),null);return new Response('test',{headers:{'Content-Security-Policy':"sandbox allow-scripts allow-forms allow-same-origin; default-src 'none'",'set-cookie':'test=1'}})}};
+  for(const path of ['/','/portal.html','/scorm-pilot.html','/api/scorm/manage/suppliers','/api/scorm/pilot/session','/.netlify/functions/scorm-pilot','/api/scorm/pilot/content/fake/index.html']){
+    const r=await guardPreviewSandbox(new Request(pair.sandboxOrigin+path),ctx,pair);assert.equal(r.status,404);assert.equal(r.headers.get('x-rrta-sandbox-guard'),'rrta-content-only-v1');
+  }
+  assert.equal(calls,0);
+  const path='/api/scorm/pilot/content/'+'T'.repeat(43)+'/index.html';
+  const r=await guardPreviewSandbox(new Request(pair.sandboxOrigin+path,{method:'HEAD',headers:{cookie:'rrta=secret',authorization:'Bearer dummy'}}),ctx,pair);
+  assert.equal(r.status,200);assert.equal(r.headers.get('set-cookie'),null);
+  assert.match(r.headers.get('content-security-policy'),/allow-same-origin/);
+  assert.equal(r.headers.get('access-control-allow-origin'),APP);
+  assert.equal(await guardPreviewSandbox(new Request(APP+'/portal.html'),ctx,pair),undefined);
+});
+test('preview routing refuses Academy APIs on content host and content URLs on Academy host', async()=>{
+  const previewSandbox={appOrigin:APP,sandboxOrigin:'https://sandbox.rrta-test.co.uk'};
+  const h=harness({previewSandbox});await setupPackage(h);
+  const res=await h.call('POST','/api/scorm/pilot/session',{package:PKG});
+  assert.equal(res.status,200);const s=res.data;
+  assert.equal(s.require_preview_guard,true);assert.equal(s.sandbox_mode,'separate-origin');
+  assert.equal((await h.call('POST','/api/scorm/pilot/session',{package:PKG},{origin:previewSandbox.sandboxOrigin})).status,404);
+  assert.equal((await h.call('GET',contentPath(s.launch_url),null,{token:null})).status,404);
+  const head=await h.call('HEAD',contentPath(s.launch_url),null,{token:null,origin:previewSandbox.sandboxOrigin});
+  assert.equal(head.status,200);assert.equal(head.headers.get('content-security-policy'),s.expected_launch_csp);
 });
