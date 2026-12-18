@@ -18,7 +18,7 @@ export function memoryBlobs() {
     m,
     async get(k, o = {}) { if (!m.has(k)) return null; const v = m.get(k); if (o.type === 'json') return JSON.parse(typeof v === 'string' ? v : Buffer.from(v).toString()); if (o.type === 'arrayBuffer') { const b = typeof v === 'string' ? Buffer.from(v) : Buffer.from(v); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength); } return v; },
     async set(k, v) { m.set(k, v instanceof Uint8Array ? new Uint8Array(v) : v); },
-    async setJSON(k, v) { m.set(k, JSON.stringify(v)); }
+    async setJSON(k, v, options = {}) { if (options.onlyIfNew && m.has(k)) return {modified:false}; m.set(k, JSON.stringify(v)); return {modified:true}; }
   };
 }
 
@@ -41,7 +41,7 @@ export async function seedValidated(store, userId, pkg, zip) {
 }
 
 export function harness({ users = { t1: USER, t2: OTHER }, sandboxOriginEnv = '', previewSandbox = null } = {}) {
-  const repo = memoryRepo(), store = memoryBlobs(), contentStore = memoryBlobs();
+  const repo = memoryRepo(), store = memoryBlobs(), contentStore = memoryBlobs(), evidenceStore = memoryBlobs();
   const zips = {};
   const sb = fakeSupabase(zips);
   const authenticate = async req => {
@@ -50,7 +50,7 @@ export function harness({ users = { t1: USER, t2: OTHER }, sandboxOriginEnv = ''
     if (!id) throw new HttpError(401, 'not_signed_in', 'Sign in.');
     return { sb, user: { id } };
   };
-  const pilot = pilotHandler({ repo, store, contentStore, authenticate, sandboxOriginEnv: previewSandbox?.sandboxOrigin || sandboxOriginEnv, previewSandbox });
+  const pilot = pilotHandler({ repo, store, contentStore, evidenceStore, authenticate, sandboxOriginEnv: previewSandbox?.sandboxOrigin || sandboxOriginEnv, previewSandbox });
   const manage = manageHandler({ repo, store, authenticate });
   const call = async (method, path, body, { token = 't1', origin = APP, headers = {} } = {}) => {
     const h = path.startsWith('/api/scorm/manage') ? manage : pilot;
@@ -59,6 +59,7 @@ export function harness({ users = { t1: USER, t2: OTHER }, sandboxOriginEnv = ''
     return { status: res.status, headers: res.headers, data: ct.includes('json') ? await res.json() : await res.text() };
   };
   const handle = req => (new URL(req.url).pathname.startsWith('/api/scorm/manage') ? manage : pilot)(req);
-  return { repo, store, contentStore, zips, sb, call, handle };
+  return { repo, store, contentStore, evidenceStore, zips, sb, call, handle };
 }
+
 

@@ -17,9 +17,11 @@ export default (req) => pilotHandler({
   repo: drizzleRepo(),
   store: getStore({ name: 'scorm-validation-status', consistency: 'strong' }),
   contentStore: getStore({ name: 'scorm-pilot-content', consistency: 'strong' }),
+  evidenceStore: getStore({ name: 'scorm-pilot-evidence', consistency: 'strong' }),
   authenticate: academyAdmin,
   sandboxOriginEnv: previewSandbox?.sandboxOrigin || process.env.SCORM_SANDBOX_ORIGIN || '',
   previewSandbox
 })(req);
 
-export const config = { path: ['/api/scorm/pilot/session', '/api/scorm/pilot/commit', '/api/scorm/pilot/attempts', '/api/scorm/pilot/reset', '/api/scorm/pilot/content/*', '/api/scorm/pilot/csp-report/*'] };
+export const config = { path: ['/api/scorm/pilot/session', '/api/scorm/pilot/commit', '/api/scorm/pilot/attempts', '/api/scorm/pilot/reset', '/api/scorm/pilot/evidence', '/api/scorm/pilot/evidence/file', '/api/scorm/pilot/content/*', '/api/scorm/pilot/csp-report/*'] };
+

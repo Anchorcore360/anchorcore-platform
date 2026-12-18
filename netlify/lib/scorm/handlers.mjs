@@ -2,6 +2,7 @@
 // Dependencies are injected so the exact same routing is exercised by the
 // automated (including real-browser) tests.
 import { createPilotSession, commitPilot, pilotOverview, resetPilot, serveContent, recordCspReport, resolveSandboxOrigin, CONTENT_PREFIX, REPORT_PREFIX } from './pilot.mjs';
+import { pilotEvidence } from './pilot-evidence.mjs';
 import { tryNormaliseOrigin } from './origins.mjs';
 import * as gov from './governance.mjs';
 import { json, readJson, requireSameOrigin, errorResponse } from './http.mjs';
@@ -38,6 +39,9 @@ export function pilotHandler(deps) {
         return new Response(null, { status: 204 });
       }
       const { sb, user } = await deps.authenticate(req);
+      if (route === '/api/scorm/pilot/evidence' || route === '/api/scorm/pilot/evidence/file') {
+        return await pilotEvidence({req, repo, store, evidenceStore: deps.evidenceStore, user});
+      }
       if (route === '/api/scorm/pilot/attempts') {
         if (req.method !== 'GET') return json(405, { error: 'GET required.' });
         return json(200, await pilotOverview({ repo, user, pkg: (url.searchParams.get('package') || '').toLowerCase(), token: url.searchParams.get('token') }));
