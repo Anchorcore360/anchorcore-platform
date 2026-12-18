@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>RRTA | Secure SCORM pilot</title>
+<style>
+:root{--ink:#18202a;--muted:#5f6b7a;--line:#dde2e8;--red:#b20f22;--amber:#fff4d6;--amber-ink:#6b4a00}
+*{box-sizing:border-box}body{margin:0;font:14px Arial,sans-serif;background:#eef0f2;color:var(--ink)}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;background:var(--ink);color:#fff;padding:10px 20px}
+header a{color:#fff}header .t{font-weight:700}
+.pilot-banner{background:var(--amber);color:var(--amber-ink);border-bottom:2px solid #e7c35c;padding:8px 20px;font-weight:700;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center}
+.pilot-banner span{font-weight:400}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:0;min-height:calc(100dvh - 90px)}
+.stage{position:relative;background:#fff;min-width:0}
+.stage iframe{display:block;width:100%;height:calc(100dvh - 92px);border:0;background:#fff}
+aside{border-left:1px solid var(--line);background:#fafbfc;padding:14px 16px;overflow:auto;max-height:calc(100dvh - 92px)}
+aside h2{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:16px 0 6px}
+dl{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;margin:0}dt{color:var(--muted)}dd{margin:0;word-break:break-word}
+button{background:var(--red);color:#fff;border:0;border-radius:7px;padding:8px 12px;cursor:pointer;font:inherit}button.secondary{background:#fff;color:var(--ink);border:1px solid #c5ccd5}button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+#status{padding:12px 20px;white-space:pre-wrap}
+.note{background:#fff;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--muted)}
+.blocked li{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:12px}td,th{border-bottom:1px solid var(--line);padding:4px 3px;text-align:left}
+[hidden]{display:none!important}
+@media(max-width:900px){.layout{grid-template-columns:1fr}aside{border-left:0;border-top:1px solid var(--line);max-height:none}.stage iframe{height:70dvh}}
+</style></head>
+<body>
+<header><a href="scorm-manage.html">← Package management</a><span class="t">RRTA Academy · Secure SCORM pilot</span><span><button id="full" class="secondary" type="button">Full screen</button></span></header>
+<div class="pilot-banner" role="note">PILOT PLAYBACK — synthetic learner <span>Not an official result. No certificates, assignments, compliance or matrix records are created.</span></div>
+<div id="status" role="status">Checking Academy access…</div>
+<div class="layout" id="layout" hidden>
+  <div class="stage"><iframe id="player" title="SCORM pilot content" referrerpolicy="no-referrer" allow="fullscreen" allowfullscreen></iframe></div>
+  <aside aria-label="Pilot session details">
+    <h2>Package</h2><div id="title" style="font-weight:700"></div>
+    <h2>Synthetic learner</h2><dl><dt>ID</dt><dd id="lid"></dd><dt>Name</dt><dd id="lname"></dd></dl>
+    <h2>Isolation</h2><dl><dt>Sandbox</dt><dd id="mode"></dd><dt>Remote origins</dt><dd id="origins"></dd><dt>Session ends</dt><dd id="expires"></dd></dl>
+    <h2>Live SCORM state</h2><dl><dt>Bridge</dt><dd id="bridge">waiting for content</dd><dt>Rejected messages</dt><dd id="rejected">0</dd><dt>Status</dt><dd id="lstatus">—</dd><dt>Score</dt><dd id="score">—</dd><dt>Bookmark</dt><dd id="loc">—</dd><dt>Suspend data</dt><dd id="susp">—</dd><dt>Exit</dt><dd id="exit">—</dd><dt>Commits</dt><dd id="commits">0</dd><dt>Last save</dt><dd id="saved">—</dd></dl>
+    <h2>Blocked at runtime</h2><p class="note">Requests the package tried to make that the CSP blocked. These are the package's actual network dependencies; approve them only after verifying with the supplier.</p><ul id="blocked" class="blocked"><li data-none>None so far</li></ul>
+    <h2>Actions</h2>
+    <div class="row"><button id="relaunch" class="secondary" type="button">Relaunch (resume)</button><button id="reset" class="secondary" type="button">Reset pilot attempts</button></div>
+    <h2>Pilot attempts</h2><table><thead><tr><th>#</th><th>Status</th><th>Score</th><th>Time</th><th>State</th></tr></thead><tbody id="attempts"></tbody></table>
+  </aside>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="scorm-pilot-bridge.js"></script>
+<script>
+(function(){
+'use strict';
+var db=supabase.createClient('https://qgbpotjqggeodxqcwkgj.supabase.co','sb_publishable_J1yPM1Hi7INCX2m7rp3PdA_JdQ46FRS');
+var $=function(id){return document.getElementById(id)};
+var statusEl=$('status'),frame=$('player');
+var pkg=(new URLSearchParams(location.search).get('package')||'').toLowerCase();
+var session=null,bridge=null,commits=0,blocked={};
+var SANDBOX={'opaque-origin':'allow-scripts allow-forms','separate-origin':'allow-scripts allow-forms allow-same-origin'};
+function set(id,t){$(id).textContent=t==null||t===''?'—':String(t)}
+async function token(){var s=(await db.auth.getSession()).data.session;if(!s||!s.access_token)throw Error('Your session has expired. Sign in again.');return s.access_token}
+async function api(method,route,body,keepalive){var r=await fetch(route,{method:method,keepalive:!!keepalive,headers:Object.assign({Authorization:'Bearer '+await token()},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});var d=await r.json().catch(function(){return{error:'Unreadable response.'}});if(!r.ok)throw Object.assign(Error(d.error||('HTTP '+r.status)),{status:r.status,data:d});return d}
+function showBlocked(o,dir){var k=o+' ('+dir+')';if(blocked[k])return;blocked[k]=1;var ul=$('blocked');if(ul.firstChild&&ul.firstChild.dataset.none!==undefined)ul.textContent='';var li=document.createElement('li');li.textContent=k;ul.appendChild(li)}
+function applyAttempt(a){if(!a)return;set('lstatus',a.lesson_status);set('score',a.score_raw);set('loc',a.lesson_location);set('susp',a.has_suspend_data?a.suspend_data_bytes+' characters':'');set('exit',a.exit_mode)}
+async function loadAttempts(){try{var d=await api('GET','/api/scorm/pilot/attempts?package='+encodeURIComponent(pkg)+(session?'&token='+encodeURIComponent(session.token):''));var tb=$('attempts');tb.textContent='';(d.attempts||[]).forEach(function(a){var tr=document.createElement('tr');[a.attempt_no,a.lesson_status,a.score_raw||'—',a.total_time,a.closed?'finished':'open'].forEach(function(v){var td=document.createElement('td');td.textContent=String(v);tr.appendChild(td)});tb.appendChild(tr)});((d.session&&d.session.reports)||[]).forEach(function(r){showBlocked(r.origin,r.directive)})}catch(e){}}
+async function onMessage(msg){
+  if(msg.type==='csp'){showBlocked(msg.blocked||'unknown',msg.directive||'');}
+  if(msg.type==='initialize')set('bridge','connected · LMSInitialize called');
+  var r=await api('POST','/api/scorm/pilot/commit',{token:session.token,message:msg},true);
+  if(msg.type==='commit'||msg.type==='finish'){commits++;set('commits',commits);set('saved',new Date().toLocaleTimeString());applyAttempt(r.attempt)}
+  if(msg.type==='finish'){set('bridge','finished (LMSFinish)');loadAttempts()}
+  return r;
+}
+// Fail closed if the content does not arrive with the exact policy the server set. Some hosts
+// (Netlify Agent Runner previews) replace response CSP headers with their own, which both
+// blocks framing and strips the sandbox/default-deny policy, so the pilot must not start there.
+async function verifyIsolation(s){
+  if(s.sandbox_mode!=='opaque-origin')return; // a separate sandbox host is cross-origin; its headers are not readable here
+  if(typeof s.expected_launch_csp!=='string'||s.expected_launch_csp.indexOf('sandbox ')!==0)throw Error('The server did not supply the expected content policy; refusing to launch.');
+  var r=await fetch(s.launch_url,{method:'HEAD',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+  var got=r.headers.get('content-security-policy')||'';
+  document.body.setAttribute('data-isolation-check',r.ok&&got===s.expected_launch_csp?'ok':'failed');
+  if(!r.ok)throw Error('Pilot content could not be checked (HTTP '+r.status+'); refusing to launch.');
+  if(got!==s.expected_launch_csp)throw Error('Pilot not started: this host replaced the pilot content security policy (received "'+got.slice(0,160)+'"). The browser would block the player frame and the sandbox and default-deny rules would not apply. Netlify Agent Runner previews (agent-…--'+location.host.split('--').pop()+' and their deploy permalinks) add this header to every response and it cannot be overridden. Open the pilot on the Git-built Deploy Preview for the pull request (deploy-preview-<number>--'+location.host.split('--').pop()+') or another host that serves the application headers unchanged.');
+}
+function startFrame(s){
+  if(!Object.prototype.hasOwnProperty.call(SANDBOX,s.sandbox_mode)||s.iframe_sandbox!==SANDBOX[s.sandbox_mode])throw Error('Unexpected sandbox configuration from server; refusing to launch.');
+  if(s.sandbox_mode==='separate-origin'&&new URL(s.content_origin).host===location.host)throw Error('Refusing allow-same-origin on the Academy origin.');
+  var u=new URL(s.launch_url);if(u.origin!==s.content_origin||u.pathname.indexOf('/api/scorm/pilot/content/')!==0)throw Error('Unexpected launch URL; refusing to launch.');
+  if(s.sandbox_mode==='opaque-origin'&&s.expected_message_origin!=='null')throw Error('Unexpected bridge origin.');
+  if(bridge)bridge.destroy();
+  frame.setAttribute('sandbox',SANDBOX[s.sandbox_mode]);
+  bridge=RRTAScormBridge.createPilotBridge({frame:frame,nonce:s.nonce,expectedOrigin:s.expected_message_origin,onMessage:onMessage,onConnect:function(){set('bridge','connected')},onReject:function(){var n=bridge?bridge.stats().rejected:0;$('rejected').textContent=String(n);document.body.setAttribute('data-bridge-rejected',String(n))},onError:function(e){set('bridge','save failed: '+(e.message||e))}});
+  frame.src=u.href;
+}
+async function launch(){
+  statusEl.hidden=false;statusEl.textContent='Preparing isolated pilot session…';
+  session=await api('POST','/api/scorm/pilot/session',{package:pkg});
+  set('title',session.title);set('lid',session.learner.id);set('lname',session.learner.name);
+  set('mode',session.sandbox_mode==='separate-origin'?'Separate origin ('+session.content_origin+')':'Opaque-origin sandbox (no access to RRTA storage or page)');
+  set('origins',session.allowed_origins.length?session.allowed_origins.join(', '):'None (default deny)');
+  set('expires',new Date(session.expires_at).toLocaleTimeString());
+  commits=0;set('commits',0);set('bridge','waiting for content');applyAttempt(session.attempt);
+  await verifyIsolation(session);
+  startFrame(session);
+  $('layout').hidden=false;statusEl.hidden=true;loadAttempts();
+}
+$('relaunch').onclick=function(){launch().catch(function(e){statusEl.hidden=false;statusEl.textContent=e.message})};
+$('reset').onclick=async function(){if(!confirm('Close all open pilot attempts for this package? The next launch starts a fresh synthetic attempt. Pilot data only; nothing official is affected.'))return;try{if(bridge)bridge.destroy();frame.src='about:blank';await api('POST','/api/scorm/pilot/reset',{package:pkg});await launch()}catch(e){statusEl.hidden=false;statusEl.textContent=e.message}};
+$('full').onclick=async function(){try{if(document.fullscreenElement)await document.exitFullscreen();else await frame.requestFullscreen()}catch(e){}};
+(async function(){
+  try{
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(pkg))throw Error('Invalid package reference.');
+    var u=await db.auth.getUser();if(u.error||!u.data.user)throw Error('Sign in to the Academy first.');
+    var p=await db.rpc('can_manage_academy');if(p.error||p.data!==true)throw Error('Academy administrator access is required.');
+    await launch();
+  }catch(e){statusEl.textContent=e.message||String(e)}
+})();
+})();
+</script>
+</body></html>

@@ -1,6 +1,10 @@
 [build]
   publish = "."
 
+# esbuild bundles the SCORM functions, which import the Drizzle schema in db/*.ts.
+[functions]
+  node_bundler = "esbuild"
+
 [[redirects]]
   from = "/"
   to = "/portal.html"
