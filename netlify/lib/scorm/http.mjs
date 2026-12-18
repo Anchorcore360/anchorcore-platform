@@ -11,13 +11,16 @@ export const json = (status, body) => new Response(JSON.stringify(body), {
 });
 
 /** Authenticate the caller's own Supabase session and require can_manage_academy(). */
-export async function academyAdmin(req) {
+export async function signedIn(req) {
   const token = /^Bearer ([A-Za-z0-9._-]{20,4096})$/.exec(req.headers.get('authorization') || '')?.[1];
   if (!token) throw new HttpError(401, 'not_signed_in', 'Sign in to the Academy first.');
   const sb = createSupabase({ url: process.env.SUPABASE_URL || DEFAULT_SUPABASE_URL, apiKey: process.env.SUPABASE_PUBLISHABLE_KEY || DEFAULT_PUBLISHABLE_KEY, token });
-  const user = await authorise(sb);
+  const user = await sb.getUser();
+  if(!user)throw new HttpError(401,"not_signed_in","Sign in to the Academy first.");
   return { sb, user };
 }
+
+export async function academyAdmin(req) { const auth=await signedIn(req);if(!await auth.sb.canManageAcademy())throw new HttpError(403,"forbidden","Academy administrator access is required.");return auth; }
 
 export async function readJson(req, max = 512 * 1024) {
   const len = Number(req.headers.get('content-length') || 0);
@@ -41,3 +44,4 @@ export function errorResponse(err, tag) {
   console.error(tag, 'unexpected', err?.name, err?.message);
   return json(500, { ok: false, error_code: 'server_error', error: 'The SCORM service hit an unexpected error. Try again.' });
 }
+

@@ -28,6 +28,25 @@ export function createSupabase({ url, apiKey, token, fetchImpl = fetch }) {
       const u = await r.json().catch(() => null);
       return u && typeof u.id === 'string' && UUID.test(u.id) ? u : null;
     },
+    async activeProfile(id) {
+      const q=new URLSearchParams({select:'id,full_name',id:'eq.'+id,account_status:'eq.active',login_enabled:'eq.true',limit:'1'});
+      const r=await fetchImpl(url+'/rest/v1/profiles?'+q,{headers:headers()});
+      if(!r.ok)return null;return (await r.json())[0]||null;
+    },
+    async previewAssignments(learner,id) {
+      const q=new URLSearchParams({select:'*',order:'created_at.desc',limit:'1000'});
+      if(learner)q.set('learner_id','eq.'+learner);if(id)q.set('id','eq.'+id);
+      const r=await fetchImpl(url+'/rest/v1/scorm_preview_assignments?'+q,{headers:headers()});
+      if(!r.ok)throw new HttpError(502,'assignments_unavailable','Preview assignment storage unavailable.');
+      return await r.json();
+    },
+    async insertPreviewAssignment(a) {
+      const q=new URLSearchParams({on_conflict:'learner_id,package_id,package_sha256'});
+      const r=await fetchImpl(url+'/rest/v1/scorm_preview_assignments?'+q,{method:'POST',headers:headers({'Content-Type':'application/json',Prefer:'resolution=ignore-duplicates,return=representation'}),body:JSON.stringify(a)});
+      if(!r.ok)throw new HttpError(502,'assignment_failed','Could not save the preview assignment.');
+      const result=await r.json();if(result[0])return result[0];
+      return (await this.previewAssignments(a.learner_id)).find(x=>x.package_id===a.package_id&&x.package_sha256===a.package_sha256);
+    },
     // Only the two catalogue tables needed for a staged mapping; never learner data.
     async integrationTarget(kind, id) {
       const targets = {

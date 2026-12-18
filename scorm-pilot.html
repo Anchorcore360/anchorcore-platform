@@ -37,7 +37,7 @@ table{width:100%;border-collapse:collapse;font-size:12px}td,th{border-bottom:1px
     <h2>Actions</h2>
     <div class="row"><button id="enableDownloads" class="secondary" type="button" hidden>Enable supplier downloads (relaunch)</button><button id="refreshSaved" class="secondary" type="button">Refresh saved result</button><button id="relaunch" class="secondary" type="button">Relaunch (resume)</button><button id="reset" class="secondary" type="button">Reset pilot attempts</button></div>
     <h2>Pilot attempts</h2><table><thead><tr><th>#</th><th>Status</th><th>Score</th><th>Time</th><th>State</th></tr></thead><tbody id="attempts"></tbody></table>
-    <h2>Test certificate filing</h2>
+    <section id="pilotEvidenceSection"><h2>Test certificate filing</h2>
     <p class="note">Attach the original downloaded supplier wallmount PDF to a synthetic attempt. The test matrix preview is not an official record and does not verify supplier identity or completion.</p>
     <label for="evidenceAttempt">Pilot attempt</label><select id="evidenceAttempt" style="width:100%;margin:6px 0"></select>
     <label for="evidenceFile">Supplier PDF (maximum 2 MB)</label><input id="evidenceFile" type="file" accept="application/pdf,.pdf" style="width:100%;margin:6px 0">
@@ -45,7 +45,7 @@ table{width:100%;border-collapse:collapse;font-size:12px}td,th{border-bottom:1px
     <div class="row"><button id="attachEvidence" type="button">Read and file test PDF</button><button id="viewEvidence" class="secondary" type="button">Refresh test record</button></div>
     <p role="status" id="evidenceStatus"></p>
     <div id="evidencePreview" class="note" hidden><strong>Pilot matrix preview</strong><dl id="evidenceFields"></dl><div class="row"><button id="getEvidence" class="secondary" type="button">Download stored PDF</button></div></div>
-  </aside>
+  </section></aside>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="scorm-pilot-bridge.js"></script>
@@ -57,15 +57,18 @@ var $=function(id){return document.getElementById(id)};
 var statusEl=$('status'),frame=$('player');
 var pkg=(new URLSearchParams(location.search).get('package')||'').toLowerCase();
 var demoAttempt=new URLSearchParams(location.search).get('demo_attempt');
+var assigned=new URLSearchParams(location.search).get('assignment');
+if(assigned){$('reset').hidden=true;var back=document.querySelector('header a');back.href='online-learning.html';back.textContent='← My Learning';document.querySelector('.pilot-banner').textContent='ASSIGNED SCORM — test run · Results are linked to your RRTA account; supplier uses a synthetic identity.';$('pilotEvidenceSection').hidden=true;}
+
 if(demoAttempt){$('reset').hidden=true;var back=document.querySelector('header a');if(back){back.href='learning-matrix-pilot.html';back.textContent='← Pilot Learning Matrix'}}
 var session=null,bridge=null,blocked={},downloadOptIn=false;
 var SANDBOX={'opaque-origin':'allow-scripts allow-forms','separate-origin':'allow-scripts allow-forms allow-same-origin'};
 function set(id,t){$(id).textContent=t==null||t===''?'—':String(t)}
 async function token(){var s=(await db.auth.getSession()).data.session;if(!s||!s.access_token)throw Error('Your session has expired. Sign in again.');return s.access_token}
-async function api(method,route,body,keepalive){var r=await fetch(route,{method:method,keepalive:!!keepalive,headers:Object.assign({Authorization:'Bearer '+await token()},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});var d=await r.json().catch(function(){return{error:'Unreadable response.'}});if(!r.ok)throw Object.assign(Error(d.error||('HTTP '+r.status)),{status:r.status,data:d});return d}
+async function api(method,route,body,keepalive){if(assigned){var action=route.split('?')[0].split('/').pop();if(action==='attempts')action='details';if(!['session','commit','details'].includes(action))throw Error('Use My Learning for assignment evidence.');route='/api/scorm/pilot/assigned/'+action+'?assignment='+encodeURIComponent(assigned)}var r=await fetch(route,{method:method,keepalive:!!keepalive,headers:Object.assign({Authorization:'Bearer '+await token()},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});var d=await r.json().catch(function(){return{error:'Unreadable response.'}});if(!r.ok)throw Object.assign(Error(d.error||('HTTP '+r.status)),{status:r.status,data:d});return d}
 function showBlocked(o,dir){var k=o+' ('+dir+')';if(blocked[k])return;blocked[k]=1;var ul=$('blocked');if(ul.firstChild&&ul.firstChild.dataset.none!==undefined)ul.textContent='';var li=document.createElement('li');li.textContent=k;ul.appendChild(li)}
 function applyAttempt(a){if(!a)return;set('commits',a.commit_count||0);set('saved',a.commit_count&&a.updated_at?new Date(a.updated_at).toLocaleTimeString():'');set('lstatus',a.lesson_status);set('score',a.score_raw);set('loc',a.lesson_location);set('susp',a.has_suspend_data?a.suspend_data_bytes+' characters':'');set('exit',a.exit_mode)}
-async function loadAttempts(){try{var d=await api('GET','/api/scorm/pilot/attempts?package='+encodeURIComponent(pkg)+(session?'&token='+encodeURIComponent(session.token):''));d.attempts=(d.attempts||[]).filter(function(a){return demoAttempt?String(a.id)===demoAttempt:!/^PILOT-D0[123][A-F0-9]{20}$/.test(a.synthetic_learner_id)});var current=session&&(d.attempts||[]).find(function(a){return a.id===session.attempt.id});if(current)applyAttempt(current);var select=$('evidenceAttempt'), chosen=select.value;select.textContent='';(d.attempts||[]).forEach(function(a){var o=document.createElement('option');o.value=a.id;o.textContent='Attempt '+a.attempt_no+' · '+a.synthetic_learner_id+' · '+a.lesson_status;select.appendChild(o)});if(Array.from(select.options).some(function(o){return o.value===chosen}))select.value=chosen;else if(current)select.value=current.id;var tb=$('attempts');tb.textContent='';(d.attempts||[]).forEach(function(a){var tr=document.createElement('tr');[a.attempt_no,a.lesson_status,a.score_raw||'—',a.total_time,a.closed?'finished':'open'].forEach(function(v){var td=document.createElement('td');td.textContent=String(v);tr.appendChild(td)});tb.appendChild(tr)});((d.session&&d.session.reports)||[]).forEach(function(r){showBlocked(r.origin,r.directive)});return true}catch(e){return false}}
+async function loadAttempts(){try{var d=await api('GET','/api/scorm/pilot/attempts?package='+encodeURIComponent(pkg)+(session?'&token='+encodeURIComponent(session.token):''));d.attempts=(d.attempts||[]).filter(function(a){return assigned?true:demoAttempt?String(a.id)===demoAttempt:!/^PILOT-D0[123][A-F0-9]{20}$/.test(a.synthetic_learner_id)});var current=session&&(d.attempts||[]).find(function(a){return a.id===session.attempt.id});if(current)applyAttempt(current);var select=$('evidenceAttempt'), chosen=select.value;select.textContent='';(d.attempts||[]).forEach(function(a){var o=document.createElement('option');o.value=a.id;o.textContent='Attempt '+a.attempt_no+' · '+a.synthetic_learner_id+' · '+a.lesson_status;select.appendChild(o)});if(Array.from(select.options).some(function(o){return o.value===chosen}))select.value=chosen;else if(current)select.value=current.id;var tb=$('attempts');tb.textContent='';(d.attempts||[]).forEach(function(a){var tr=document.createElement('tr');[a.attempt_no,a.lesson_status,a.score_raw||'—',a.total_time,a.closed?'finished':'open'].forEach(function(v){var td=document.createElement('td');td.textContent=String(v);tr.appendChild(td)});tb.appendChild(tr)});((d.session&&d.session.reports)||[]).forEach(function(r){showBlocked(r.origin,r.directive)});return true}catch(e){return false}}
 async function onMessage(msg){
   if(msg.type==='csp'){showBlocked(msg.blocked||'unknown',msg.directive||'');}
   if(msg.type==='initialize')set('bridge','connected · LMSInitialize called');
@@ -126,13 +129,14 @@ $('getEvidence').onclick=async function(){try{var r=await fetch(evidenceRoute(tr
 $('enableDownloads').onclick=async function(){if(!session||!session.downloads_available||!confirm('Relaunch this existing synthetic pilot with supplier downloads enabled. The browser may download files other than certificates; only retain the expected test certificate. This will not create an official RRTA record. Continue?'))return;downloadOptIn=true;try{await launch()}catch(e){downloadOptIn=false;statusEl.hidden=false;statusEl.textContent=e.message}};
 $('refreshSaved').onclick=async function(){var b=$('refreshSaved');b.disabled=true;try{b.textContent=await loadAttempts()?'Saved result refreshed':'Could not refresh — retry'}finally{b.disabled=false;setTimeout(function(){b.textContent='Refresh saved result'},3000)}};
 $('relaunch').onclick=function(){launch().catch(function(e){statusEl.hidden=false;statusEl.textContent=e.message})};
-$('reset').onclick=async function(){if(demoAttempt)return;if(!confirm('Close all open pilot attempts for this package? The next launch starts a fresh synthetic attempt. Pilot data only; nothing official is affected.'))return;try{if(bridge)bridge.destroy();downloadOptIn=false;frame.src='about:blank';await api('POST','/api/scorm/pilot/reset',{package:pkg});await launch()}catch(e){statusEl.hidden=false;statusEl.textContent=e.message}};
+$('reset').onclick=async function(){if(demoAttempt||assigned)return;if(!confirm('Close all open pilot attempts for this package? The next launch starts a fresh synthetic attempt. Pilot data only; nothing official is affected.'))return;try{if(bridge)bridge.destroy();downloadOptIn=false;frame.src='about:blank';await api('POST','/api/scorm/pilot/reset',{package:pkg});await launch()}catch(e){statusEl.hidden=false;statusEl.textContent=e.message}};
 $('full').onclick=async function(){try{if(document.fullscreenElement)await document.exitFullscreen();else await frame.requestFullscreen()}catch(e){}};
 (async function(){
   try{
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(pkg))throw Error('Invalid package reference.');
     var u=await db.auth.getUser();if(u.error||!u.data.user)throw Error('Sign in to the Academy first.');
-    var p=await db.rpc('can_manage_academy');if(p.error||p.data!==true)throw Error('Academy administrator access is required.');
+    if(!assigned){var p=await db.rpc('can_manage_academy');if(p.error||p.data!==true)throw Error('Academy administrator access is required.');}
+    if(assigned)downloadOptIn=confirm('Enable supplier file downloads for this test course? Only retain the expected test certificate.');
     await launch();
   }catch(e){statusEl.textContent=e.message||String(e)}
 })();

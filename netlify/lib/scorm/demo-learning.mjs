@@ -1,7 +1,7 @@
 // Test assignments live exclusively in existing SCORM pilot attempt tables.
 // The longer synthetic identifier binds an assignment to a fixed demo operative,
 // package, owner and validated ZIP fingerprint. No live learning tables are written.
-import { demoSlot, demoLearnerId } from './demo-identity.mjs';
+import { demoSlot, demoLearnerId, isAssignedAttempt } from './demo-identity.mjs';
 import { HttpError } from './service.mjs';
 import { listManagedPackages } from './governance.mjs';
 import { attemptSummary, SYNTHETIC_NAME } from './pilot.mjs';
@@ -39,6 +39,7 @@ export async function demoLearningMatrix({sb,repo,store,evidenceStore,user}){
     const {record,status}=await validatedPackage({repo,store,user,pkg:course.id});
     const attempts=await repo.listAttempts(user.id,course.id);
     for(const a of attempts){
+      if(isAssignedAttempt(a))continue;
       const slot=demoSlot(a.synthetic_learner_id);
       if(slot&&a.synthetic_learner_id!==demoLearnerId(user.id,course.id,status.sha256,slot))continue;
       const passed=['passed','completed'].includes(a.lesson_status)&&Number(a.commit_count)>0;

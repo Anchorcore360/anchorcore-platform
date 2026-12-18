@@ -45,7 +45,7 @@ export async function readCertificate(bytes, course) {
     throw fail('PDF text could not be read. Use the original supplier wallmount PDF.');
   } finally { if (task) await task.destroy().catch(()=>{}); }
 }
-async function bytesFrom(req) {
+export async function bytesFrom(req) {
   if (req.headers.get('content-type')?.split(';')[0] !== 'application/pdf') throw new HttpError(415,'pdf_required','Choose a PDF file.');
   if (+req.headers.get('content-length') > MAX) throw new HttpError(413,'too_large','PDF exceeds 2 MB.');
   const reader = req.body?.getReader();

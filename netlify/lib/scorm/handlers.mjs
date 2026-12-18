@@ -2,6 +2,9 @@
 // Dependencies are injected so the exact same routing is exercised by the
 // automated (including real-browser) tests.
 import { createPilotSession, commitPilot, pilotOverview, resetPilot, serveContent, recordCspReport, resolveSandboxOrigin, CONTENT_PREFIX, REPORT_PREFIX } from './pilot.mjs';
+import { assignedHandler } from './assigned-learning.mjs';
+import { isAssignedAttempt } from './demo-identity.mjs';
+import { hashToken } from './pilot.mjs';
 import { makeDemoAssignment, demoLearningMatrix } from './demo-learning.mjs';
 import { pilotEvidence } from './pilot-evidence.mjs';
 import { tryNormaliseOrigin } from './origins.mjs';
@@ -40,6 +43,10 @@ export function pilotHandler(deps) {
         await recordCspReport({ repo, token: route.slice(REPORT_PREFIX.length), report: { blocked: rep['blocked-uri'] || rep.blockedURL || '', directive: rep['effective-directive'] || rep.effectiveDirective || rep['violated-directive'] || '' } }).catch(() => {});
         return new Response(null, { status: 204 });
       }
+      if(route==='/api/scorm/pilot/assigned'||route.startsWith('/api/scorm/pilot/assigned/')){
+        if(!deps.previewSandbox||!deps.authenticateLearner)throw new HttpError(403,'preview_only','Assigned SCORM is preview-only.');
+        return await assignedHandler(req,deps,await deps.authenticateLearner(req));
+      }
       const { sb, user } = await deps.authenticate(req);
       if(route==='/api/scorm/pilot/demo'){
         if(!deps.previewSandbox)throw new HttpError(403,'preview_only','Demo assignments are available only in the isolated preview.');
@@ -63,7 +70,7 @@ export function pilotHandler(deps) {
         const session = await createPilotSession({ sb, store, contentStore, repo, user, pkg: String(body?.package || '').toLowerCase(), appOrigin: url.origin, sandboxOrigin, demoAttemptId:body.demo_attempt??null });
         return json(200, { ...session, require_preview_guard: !!deps.previewSandbox });
       }
-      if (route === '/api/scorm/pilot/commit') return json(200, await commitPilot({ repo, user, body }));
+      if (route === '/api/scorm/pilot/commit') {const s=await repo.getSessionByTokenHash(hashToken(body?.token));if(s&&isAssignedAttempt(await repo.getAttempt(s.attempt_id)))throw new HttpError(403,'assignment_required','Use the assigned course player.');return json(200, await commitPilot({ repo, user, body }));}
       if (route === '/api/scorm/pilot/reset') return json(200, await resetPilot({ repo, user, pkg: String(body?.package || '').toLowerCase() }));
       return json(404, { error: 'Not found.' });
     } catch (err) {
