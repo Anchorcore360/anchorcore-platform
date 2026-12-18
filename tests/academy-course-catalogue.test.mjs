@@ -43,3 +43,13 @@ test('only explicitly selected Customer Service SCORM revision replaces the olde
  assert.equal(cat.catalogueVersions(cat.build([native],[{...revised,package:'other'}])).items.length,2);
  assert.equal(cat.catalogueVersions(cat.build([native],[{...revised,display_name:'Different title'}])).items.length,2);
 });
+
+test('fibre demo is hidden by default, restore is reversible, and other courses remain visible',()=>{
+ const demo={id:'fibre',title:'RRTA SCORM Demo: Working Safely Around Fibre Installations',is_test:true,is_active:true,launch_url:'demo.html'};
+ const native={id:'native',title:'Other course',is_test:false,is_active:true,launch_url:'course.html'};
+ const [d,n]=[demo,native].map(c=>cat.build([c],[])[0]);
+ assert.equal(cat.visibility(d),false);assert.equal(cat.visibility(d,{[cat.visibilityKey(d)]:true}),true);
+ assert.equal(cat.visibility(n),true);assert.equal(cat.visibility(n,{[cat.visibilityKey(n)]:false}),false);
+ assert.equal(cat.assignable(native),true);assert.equal(cat.assignable(demo),false);
+ assert.equal(cat.visibility(cat.build([{...demo,is_test:false}],[])[0]),true,'never blindly hides an active course by title');
+});

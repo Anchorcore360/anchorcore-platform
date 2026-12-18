@@ -53,11 +53,16 @@
     const olderIds=new Set(older.map(c=>c.id));
     return {items:items.filter(c=>showOlder||c.kind!=='online'||!olderIds.has(c.id)),olderIds};
   }
+  // Catalogue display preferences are separate from assignment eligibility.
+  const fibreDemoTitle='rrta scorm demo: working safely around fibre installations';
+  const visibilityKey=c=>c.kind+':'+c.id;
+  function defaultVisible(c){return !(c.kind==='online'&&c.raw?.is_test===true&&clean(c.title).toLowerCase()===fibreDemoTitle)}
+  function visibility(c,overrides={}){const key=visibilityKey(c);return Object.hasOwn(overrides,key)&&typeof overrides[key]==='boolean'?overrides[key]:defaultVisible(c)}
   function assignable(c){return !!(c&&c.id&&c.is_active===true&&c.is_test!==true&&clean(c.launch_url));}
   function selectedAssignment(courses,requested){return (courses||[]).find(c=>assignable(c)&&String(c.id)===String(requested||''))?.id||'';}
   function filter(items,opts={}){
     const q=clean(opts.query).toLowerCase();
     return items.filter(c=>(!opts.category||c.category===opts.category)&&(!opts.provider||c.provider===opts.provider)&&(!opts.status||c.status===opts.status)&&(!opts.kind||c.kind===opts.kind)&&(!q||[c.title,c.provider,c.category,c.description].join(' ').toLowerCase().includes(q)));
   }
-  return {categories,build,filter,category,art,provider,catalogueVersions,assignable,selectedAssignment};
+  return {categories,build,filter,category,art,provider,catalogueVersions,visibility,visibilityKey,assignable,selectedAssignment};
 });
