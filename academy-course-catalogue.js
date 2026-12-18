@@ -32,7 +32,7 @@
     const live=(courses||[]).map(normalCourse);
     // Suppress only confirmed same-owner identical ZIPs, never group by similar course titles.
     const byId=new Map(active.map(p=>[p.package,p])),seen=new Set(),staged=[];
-    const ranked=[...active].sort((a,b)=>Number(b.validation_status==='validated')-Number(a.validation_status==='validated')||Number(b.pilot?.attempts||0)-Number(a.pilot?.attempts||0)||clean(b.uploaded_at).localeCompare(clean(a.uploaded_at))||clean(a.package).localeCompare(clean(b.package)));
+    const ranked=[...active].sort((a,b)=>Number(b.package===preferredCustomerServicePackage)-Number(a.package===preferredCustomerServicePackage)||Number(b.validation_status==='validated')-Number(a.validation_status==='validated')||Number(b.pilot?.attempts||0)-Number(a.pilot?.attempts||0)||clean(b.uploaded_at).localeCompare(clean(a.uploaded_at))||clean(a.package).localeCompare(clean(b.package)));
     for(const p of ranked){
       if(seen.has(p.package))continue;
       const group=new Set([p.package]);
@@ -42,11 +42,22 @@
     }
     return [...live,...staged].sort((a,b)=>a.title.localeCompare(b.title)||a.kind.localeCompare(b.kind));
   }
+  // User-selected Customer Service SCORM revision. This only changes the admin
+  // course library display; it never changes online_courses or assignment data.
+  const preferredCustomerServicePackage='06e40947-433d-4d87-bce1-d16bb0db2be7';
+  const customerServiceTitle='customer service & professional conduct';
+  const isCustomerService=c=>clean(c.title).toLowerCase()===customerServiceTitle;
+  function catalogueVersions(items,{showOlder=false}={}){
+    const preferred=items.some(c=>c.kind==='staged'&&c.id===preferredCustomerServicePackage&&c.status==='Private pilot'&&isCustomerService(c));
+    const older=preferred?items.filter(c=>c.kind==='online'&&c.status==='Active'&&isCustomerService(c)):[];
+    const olderIds=new Set(older.map(c=>c.id));
+    return {items:items.filter(c=>showOlder||c.kind!=='online'||!olderIds.has(c.id)),olderIds};
+  }
   function assignable(c){return !!(c&&c.id&&c.is_active===true&&c.is_test!==true&&clean(c.launch_url));}
   function selectedAssignment(courses,requested){return (courses||[]).find(c=>assignable(c)&&String(c.id)===String(requested||''))?.id||'';}
   function filter(items,opts={}){
     const q=clean(opts.query).toLowerCase();
     return items.filter(c=>(!opts.category||c.category===opts.category)&&(!opts.provider||c.provider===opts.provider)&&(!opts.status||c.status===opts.status)&&(!opts.kind||c.kind===opts.kind)&&(!q||[c.title,c.provider,c.category,c.description].join(' ').toLowerCase().includes(q)));
   }
-  return {categories,build,filter,category,art,provider,assignable,selectedAssignment};
+  return {categories,build,filter,category,art,provider,catalogueVersions,assignable,selectedAssignment};
 });

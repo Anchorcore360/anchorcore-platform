@@ -31,3 +31,15 @@ test('assignment selection only accepts an active non-demo launchable course fro
 test('Appointed Persons workplace first aid uses the first aid photograph',()=>{const course=cat.build([],[{...pkg,display_name:'Appointed Persons in the Workplace Level 2 (VTQ)™'}])[0];assert.equal(course.category,'First Aid');assert.equal(course.art,'firstaid');assert.equal(cat.category('FAW Appointed Person'),'First Aid');assert.equal(cat.category('Appointment management'),'Management & Leadership')});
 
 test('AED Cabinet Installation is first aid with a dedicated AED cover',()=>{const course=cat.build([],[{...pkg,display_name:'AED Cabinet Installation (VTQ)™'}])[0];assert.equal(course.category,'First Aid');assert.equal(course.art,'aed');assert.equal(cat.art('Defibrillator installation','First Aid'),'aed');assert.equal(cat.art('Uploaded SCORM package','Other'),'unclassified')});
+
+test('only explicitly selected Customer Service SCORM revision replaces the older visible card; assignments unchanged',()=>{
+ const title='Customer Service & Professional Conduct',native={id:'old',title,provider:'RRTA',is_active:true,is_test:false,launch_url:'course-player.html'};
+ const revised={...pkg,package:'06e40947-433d-4d87-bce1-d16bb0db2be7',display_name:title,original_title:title,duplicates:[]};
+ const items=cat.build([native],[revised]);assert.equal(items.length,2);
+ const version=cat.catalogueVersions(items);assert.equal(version.items.length,1);assert.equal(version.items[0].id,revised.package);assert.ok(version.olderIds.has(native.id));
+ assert.equal(cat.catalogueVersions(items,{showOlder:true}).items.length,2);
+ assert.equal(cat.selectedAssignment([native],native.id),native.id);
+ assert.equal(cat.catalogueVersions(cat.build([native],[{...revised,archived:true}])).items[0].id,native.id);
+ assert.equal(cat.catalogueVersions(cat.build([native],[{...revised,package:'other'}])).items.length,2);
+ assert.equal(cat.catalogueVersions(cat.build([native],[{...revised,display_name:'Different title'}])).items.length,2);
+});

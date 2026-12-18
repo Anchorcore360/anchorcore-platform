@@ -48,3 +48,5 @@
 @media(max-width:700px){.catalogue-heading{align-items:flex-start;flex-direction:column}.catalogue-filters{grid-template-columns:1fr 1fr}.catalogue-filters label:first-child{grid-column:1/-1}.catalogue-list .catalogue-card{grid-template-columns:112px 1fr}.catalogue-list .catalogue-cardbody{display:flex}.catalogue-list .catalogue-meta,.catalogue-list .catalogue-actions{justify-content:flex-start}#courseGrid.catalogue-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))}}
 
 .catalogue-art[data-art="unclassified"]{background:linear-gradient(125deg,#273447,#506579)}
+
+.catalogue-result-tools{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:flex-end}.catalogue-result-tools label{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:650;color:#526174;cursor:pointer}.catalogue-result-tools label[hidden]{display:none}.catalogue-result-tools input{accent-color:#b20f22}
