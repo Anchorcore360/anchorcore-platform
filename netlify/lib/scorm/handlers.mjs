@@ -2,8 +2,11 @@
 // Dependencies are injected so the exact same routing is exercised by the
 // automated (including real-browser) tests.
 import { createPilotSession, commitPilot, pilotOverview, resetPilot, serveContent, recordCspReport, resolveSandboxOrigin, CONTENT_PREFIX, REPORT_PREFIX } from './pilot.mjs';
+import { makeDemoAssignment, demoLearningMatrix } from './demo-learning.mjs';
+import { pilotEvidence } from './pilot-evidence.mjs';
 import { tryNormaliseOrigin } from './origins.mjs';
 import * as gov from './governance.mjs';
+import { HttpError } from './service.mjs';
 import { json, readJson, requireSameOrigin, errorResponse } from './http.mjs';
 
 /** deps: { repo, store, contentStore, authenticate(req) => {sb,user}, sandboxOriginEnv } */
@@ -13,6 +16,11 @@ export function pilotHandler(deps) {
     const route = url.pathname;
     const { repo, store, contentStore } = deps;
     try {
+      if (deps.previewSandbox) {
+        const { appOrigin, sandboxOrigin } = deps.previewSandbox;
+        const contentOnly = route.startsWith(CONTENT_PREFIX) || route.startsWith(REPORT_PREFIX);
+        if ((contentOnly && url.origin !== sandboxOrigin) || (!contentOnly && url.origin !== appOrigin)) return json(404, { error: 'Not found.' });
+      }
       if (route.startsWith(CONTENT_PREFIX)) {
         if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
         const rest = route.slice(CONTENT_PREFIX.length);
@@ -33,6 +41,15 @@ export function pilotHandler(deps) {
         return new Response(null, { status: 204 });
       }
       const { sb, user } = await deps.authenticate(req);
+      if(route==='/api/scorm/pilot/demo'){
+        if(!deps.previewSandbox)throw new HttpError(403,'preview_only','Demo assignments are available only in the isolated preview.');
+        if(req.method==='GET')return json(200,await demoLearningMatrix({sb,repo,store,evidenceStore:deps.evidenceStore,user}));
+        if(req.method==='POST'){requireSameOrigin(req);return json(200,await makeDemoAssignment({repo,store,user,body:await readJson(req,4096)}))}
+        return json(405,{error:'Method not allowed.'});
+      }
+      if (route === '/api/scorm/pilot/evidence' || route === '/api/scorm/pilot/evidence/file') {
+        return await pilotEvidence({req, repo, store, evidenceStore: deps.evidenceStore, user});
+      }
       if (route === '/api/scorm/pilot/attempts') {
         if (req.method !== 'GET') return json(405, { error: 'GET required.' });
         return json(200, await pilotOverview({ repo, user, pkg: (url.searchParams.get('package') || '').toLowerCase(), token: url.searchParams.get('token') }));
@@ -41,8 +58,10 @@ export function pilotHandler(deps) {
       requireSameOrigin(req);
       const body = await readJson(req);
       if (route === '/api/scorm/pilot/session') {
+        if(body.demo_attempt!=null&&!deps.previewSandbox)throw new HttpError(403,'preview_only','Demo assignments are preview-only.');
         const sandboxOrigin = resolveSandboxOrigin(deps.sandboxOriginEnv, url.origin);
-        return json(200, await createPilotSession({ sb, store, contentStore, repo, user, pkg: String(body?.package || '').toLowerCase(), appOrigin: url.origin, sandboxOrigin }));
+        const session = await createPilotSession({ sb, store, contentStore, repo, user, pkg: String(body?.package || '').toLowerCase(), appOrigin: url.origin, sandboxOrigin, demoAttemptId:body.demo_attempt??null });
+        return json(200, { ...session, require_preview_guard: !!deps.previewSandbox });
       }
       if (route === '/api/scorm/pilot/commit') return json(200, await commitPilot({ repo, user, body }));
       if (route === '/api/scorm/pilot/reset') return json(200, await resetPilot({ repo, user, pkg: String(body?.package || '').toLowerCase() }));
@@ -53,7 +72,7 @@ export function pilotHandler(deps) {
   };
 }
 
-const PACKAGE_ACTIONS = { rename: gov.renamePackage, archive: gov.archivePackage, 'link-supplier': gov.linkSupplier, rescan: gov.rescanPackage, 'publish-check': gov.setPublishCheck, publish: gov.requestPublish, delete: gov.requestDelete };
+const PACKAGE_ACTIONS = { rename: gov.renamePackage, archive: gov.archivePackage, 'link-supplier': gov.linkSupplier, rescan: gov.rescanPackage, 'publish-check': gov.setPublishCheck, 'integration-draft': gov.saveIntegrationDraft, publish: gov.requestPublish, delete: gov.requestDelete };
 const SUPPLIER_ACTIONS = { create: gov.createSupplier, update: gov.updateSupplier, status: gov.setSupplierStatus, 'add-origin': gov.addSupplierOrigin, 'revoke-origin': gov.revokeSupplierOrigin };
 
 /** deps: { repo, store, authenticate(req) => {sb,user} } */
@@ -80,3 +99,4 @@ export function manageHandler(deps) {
     }
   };
 }
+

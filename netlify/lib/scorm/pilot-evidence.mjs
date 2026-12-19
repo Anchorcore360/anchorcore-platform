@@ -1,0 +1,100 @@
+// Synthetic evidence only: never writes to the employee matrix, files or assignments.
+import { createHash } from 'node:crypto';
+import { HttpError } from './service.mjs';
+import { integrationDraft } from './governance.mjs';
+import { json, requireSameOrigin } from './http.mjs';
+
+const MAX = 2 * 1024 * 1024;
+const fail = (message) => new HttpError(422, 'invalid_pilot_certificate', message);
+const courseKey = s => String(s || '').trim().replace(/\s+Training$/i, '').replace(/\s+/g, ' ').toLowerCase();
+const months = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+function date(s) {
+  const m = /^(\d{1,2}) ([A-Za-z]{3}) (\d{4})$/.exec(s || '');
+  if (!m) throw fail('Certificate date missing or invalid.');
+  const month = months.indexOf(m[2]) + 1;
+  const iso = m[3] + '-' + String(month).padStart(2,'0') + '-' + m[1].padStart(2,'0');
+  const d = new Date(iso);
+  if (!month || !Number.isFinite(+d) || d.toISOString().slice(0,10) !== iso) throw fail('Certificate date invalid.');
+  return iso;
+}
+export function parseCertificateText(text, expectedCourse) {
+  const t = text.replace(/\s+/g,' ').trim();
+  const m = /ProTrainings hereby certifies that (.*?) has successfully completed (.*?) Training\b/i.exec(t);
+  if (!m || m[1].toUpperCase() !== 'SYNTHETIC LEARNER PILOT') throw fail('Only the ProTrainings synthetic learner wallmount certificate is accepted.');
+  if (courseKey(m[2]) !== courseKey(expectedCourse)) throw fail('Certificate course does not match the original validated package.');
+  const dates = /Date Issued:\s*(\d{1,2} [A-Za-z]{3} \d{4})\s*Renewal Date:\s*(\d{1,2} [A-Za-z]{3} \d{4})/i.exec(t);
+  const number = /Certificate Number:\s*(\d{6,24})(?!\d)/i.exec(t)?.[1];
+  if (!dates || !number) throw fail('Certificate number, issue date or renewal date could not be read.');
+  const issued = date(dates[1]), renewal = date(dates[2]);
+  if (renewal < issued) throw fail('Renewal date precedes issue date.');
+  return { supplier: 'ProTrainings', learner_name: m[1], course: expectedCourse, certificate_number: number, issued, renewal };
+}
+export async function readCertificate(bytes, course) {
+  if (bytes.byteLength > MAX || Buffer.from(bytes.subarray(0,5)).toString() !== '%PDF-') throw fail('Choose a PDF no larger than 2 MB.');
+  let task;
+  try {
+    const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    task = getDocument({data: new Uint8Array(bytes), password: '', isEvalSupported:false, useSystemFonts:false, disableFontFace:true, stopAtErrors:true, enableXfa:false});
+    const doc = await task.promise;
+    if (doc.numPages !== 1) throw fail('Choose the single-page wallmount certificate.');
+    const page = await doc.getPage(1);
+    const result = await page.getTextContent();
+    return parseCertificateText(result.items.map(x => x.str || '').join(' '), course);
+  } catch (e) {
+    if (e instanceof HttpError) throw e;
+    throw fail('PDF text could not be read. Use the original supplier wallmount PDF.');
+  } finally { if (task) await task.destroy().catch(()=>{}); }
+}
+async function bytesFrom(req) {
+  if (req.headers.get('content-type')?.split(';')[0] !== 'application/pdf') throw new HttpError(415,'pdf_required','Choose a PDF file.');
+  if (+req.headers.get('content-length') > MAX) throw new HttpError(413,'too_large','PDF exceeds 2 MB.');
+  const reader = req.body?.getReader();
+  if (!reader) throw fail('No PDF received.');
+  const chunks=[]; let n=0;
+  try {
+    while (true) {
+      const {done,value}=await reader.read(); if(done)break;
+      n+=value.length;
+      if(n>MAX){await reader.cancel();throw new HttpError(413,'too_large','PDF exceeds 2 MB.');}
+      chunks.push(value);
+    }
+  } finally {reader.releaseLock();}
+  return Buffer.concat(chunks,n);
+}
+export async function pilotEvidence({req, repo, store, evidenceStore, user}) {
+  const url=new URL(req.url), pkg=url.searchParams.get('package'), id=url.searchParams.get('attempt');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(pkg||'') || !/^[1-9]\d{0,9}$/.test(id||'') || +id>2147483647) throw new HttpError(400,'invalid_reference','Choose a valid pilot attempt.');
+  const [record, attempt, status]=await Promise.all([repo.getPackage(pkg),repo.getAttempt(+id),store.get(user.id+'/'+pkg,{type:'json'})]);
+  if (!record || record.owner_id!==user.id || !attempt || attempt.owner_id!==user.id || attempt.package_id!==pkg || attempt.is_pilot!==true || !/^PILOT-[A-F0-9]+$/.test(attempt.synthetic_learner_id||'') || status?.status!=='validated' || !record.sha256 || status.sha256!==record.sha256) throw new HttpError(404,'pilot_not_found','Validated synthetic pilot attempt not found.');
+  const supplier=record.supplier_id && await repo.getSupplier(record.supplier_id);
+  if (!supplier || !['sample_pilot','approved'].includes(supplier.status) || supplier.name?.toLowerCase()!=='protrainings') throw new HttpError(409,'supplier_required','Link the approved ProTrainings sample supplier first.');
+  const key=user.id+'/'+pkg+'/'+id+'/'+record.sha256;
+  const existing=await evidenceStore.get(key+'/record',{type:'json'});
+  const preview = evidence => ({evidence, matrix_preview: evidence ? {official:false, learner_id:attempt.synthetic_learner_id, course:evidence.course, target:integrationDraft(record)?.accreditation_title||null, issued:evidence.issued, renewal:evidence.renewal, certificate_number:evidence.certificate_number, saved_status:attempt.lesson_status, saved_score:attempt.score_raw||null, saved_commits:attempt.commit_count||0, match_status:['passed','completed'].includes(attempt.lesson_status)&&attempt.commit_count>0?'saved_result_present':'awaiting_saved_result', identity_verified:false} : null});
+  if(req.method==='GET'){
+    if(url.pathname.endsWith('/file')){
+      if(!existing)throw new HttpError(404,'no_evidence','No certificate saved.');
+      const data=await evidenceStore.get(key+'/'+existing.sha256+'.pdf',{type:'arrayBuffer'});
+      if(!data)throw new HttpError(404,'no_evidence','Certificate file unavailable.');
+      return new Response(data,{headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="pilot-certificate.pdf"','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"sandbox; default-src 'none'"}});
+    }
+    return json(200,preview(existing));
+  }
+  if(req.method!=='POST' || url.pathname.endsWith('/file'))return json(405,{error:'Method not allowed.'});
+  requireSameOrigin(req);
+  if(req.headers.get('x-rrta-pilot-only')!=='confirmed')throw new HttpError(400,'pilot_confirmation','Confirm this is synthetic test evidence only.');
+  if(record.archived)throw new HttpError(409,'archived','Restore the staged package before adding evidence.');
+  const bytes=await bytesFrom(req), sha256=createHash('sha256').update(bytes).digest('hex');
+  if(existing){
+    if(existing.sha256!==sha256)throw new HttpError(409,'evidence_exists','This attempt already has a different PDF attached.');
+    return json(200,preview(existing));
+  }
+  const cert=await readCertificate(bytes,status.report?.title);
+  const evidence={...cert, sha256, package_sha256:record.sha256, saved_at:new Date().toISOString(), official:false, source:'manually_supplied_pdf', authenticity_verified:false};
+  await evidenceStore.set(key+'/'+sha256+'.pdf',bytes);
+  // Conditional creation prevents overwriting another upload for the same attempt.
+  const write=await evidenceStore.setJSON(key+'/record',evidence,{onlyIfNew:true});
+  if(write?.modified===false)throw new HttpError(409,'evidence_exists','An attachment was saved concurrently; refresh the pilot.');
+  await repo.audit(user.id,'pilot_certificate_attached','package',pkg,{attempt_id:+id,sha256});
+  return json(200,preview(evidence));
+}

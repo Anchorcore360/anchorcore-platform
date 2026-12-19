@@ -19,7 +19,7 @@ export function memoryRepo() {
     async getOrigin(id) { return clone(t.origins.find(o => o.id === id) || null); },
     async addOrigin(rec) {
       const existing = t.origins.find(o => o.supplier_id === rec.supplier_id && o.origin === rec.origin);
-      if (existing) { Object.assign(existing, { status: 'approved', justification: rec.justification, added_by: rec.added_by, added_at: now(), revoked_by: null, revoked_at: null }); return clone(existing); }
+      if (existing) { Object.assign(existing, { status: rec.status || 'approved', justification: rec.justification, added_by: rec.added_by, added_at: now(), revoked_by: null, revoked_at: null }); return clone(existing); }
       const o = { id: ++originId, status: 'approved', revoked_by: null, revoked_at: null, added_at: now(), ...rec }; t.origins.push(o); return clone(o);
     },
     async revokeOrigin(id, by) { const o = t.origins.find(x => x.id === id); if (!o) return null; Object.assign(o, { status: 'revoked', revoked_by: by, revoked_at: now() }); return clone(o); },

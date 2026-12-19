@@ -13,7 +13,7 @@
 //    ZIP is not referenced by an existing Supabase course/assignment, so delete
 //    requests are checked, recorded and refused.
 import { createHash } from 'node:crypto';
-import { HttpError, PACKAGE_BUCKET } from './service.mjs';
+import { HttpError, PACKAGE_BUCKET, LOCK_MS } from './service.mjs';
 import { normaliseOrigin, OriginError } from './origins.mjs';
 import { analysePackage } from './manifest.mjs';
 import { LIMITS } from './zip.mjs';
@@ -69,15 +69,20 @@ export async function setSupplierStatus({ repo, user, body }) {
   const s = await repo.getSupplier(body?.supplier_id);
   if (!s) throw new HttpError(404, 'not_found', 'Supplier not found.');
   const status = body?.status;
-  if (!['approved', 'suspended', 'pending'].includes(status)) throw new HttpError(400, 'invalid_status', 'Unknown supplier status.');
+  if (!['approved', 'sample_pilot', 'suspended', 'pending'].includes(status)) throw new HttpError(400, 'invalid_status', 'Unknown supplier status.');
   if (status === 'approved') {
     if (!s.data_sharing_reviewed) throw new HttpError(409, 'data_sharing_not_reviewed', 'Record that the supplier\'s data-sharing terms have been reviewed before approving it.');
     if (cleanText(body?.confirm, 40).toUpperCase() !== 'APPROVE') throw new HttpError(400, 'confirmation_required', 'Type APPROVE to confirm supplier approval for pilot playback.');
   }
+  const sampleEvidence = cleanText(body?.sample_evidence, 500);
+  if (status === 'sample_pilot') {
+    if (cleanText(body?.confirm, 40).toUpperCase() !== 'APPROVE SAMPLE' || body?.confirm_sample_only !== true || sampleEvidence.length < 15) throw new HttpError(400, 'sample_permission_required', 'Record the supplier-provided sample permission and explicitly confirm synthetic-only testing.');
+    if (s.status === 'approved') throw new HttpError(409, 'already_reviewed', 'This supplier already has reviewed pilot approval. Suspend it before changing the approval basis.');
+  }
   const patch = { status, updated_by: user.id };
-  if (status === 'approved') Object.assign(patch, { approved_by: user.id, approved_at: new Date() });
+  if (status === 'approved' || status === 'sample_pilot') Object.assign(patch, { approved_by: user.id, approved_at: new Date() });
   const updated = await repo.updateSupplier(s.id, patch);
-  await repo.audit(user.id, 'supplier_status_' + status, 'supplier', s.id, {});
+  await repo.audit(user.id, 'supplier_status_' + status, 'supplier', s.id, status === 'sample_pilot' ? { sample_evidence: sampleEvidence, synthetic_only: true } : {});
   return publicSupplier(updated, await repo.listOrigins(s.id));
 }
 
@@ -88,9 +93,12 @@ export async function addSupplierOrigin({ repo, user, body }) {
   try { origin = normaliseOrigin(body?.origin); } catch (e) { if (e instanceof OriginError) throw new HttpError(400, 'invalid_origin', e.message); throw e; }
   const justification = cleanText(body?.justification, 500);
   if (justification.length < 10) throw new HttpError(400, 'justification_required', 'Explain why this exact origin is needed (for example, "course player iframe confirmed by supplier on <date>").');
-  if (body?.confirm_exact !== true) throw new HttpError(400, 'confirmation_required', 'Confirm that this exact origin was verified with the supplier.');
-  const o = await repo.addOrigin({ supplier_id: s.id, origin, justification, added_by: user.id });
-  await repo.audit(user.id, 'supplier_origin_approved', 'supplier', s.id, { origin, justification });
+  const sampleOnly = s.status === 'sample_pilot';
+  if (sampleOnly) {
+    if (body?.confirm_sample_exact !== true) throw new HttpError(400, 'confirmation_required', 'Confirm the origin belongs to the supplier and was observed in the supplied sample at runtime. Synthetic test only.');
+  } else if (body?.confirm_exact !== true) throw new HttpError(400, 'confirmation_required', 'Confirm that this exact origin was verified with the supplier.');
+  const o = await repo.addOrigin({ supplier_id: s.id, origin, justification, added_by: user.id, status: sampleOnly ? 'sample_approved' : 'approved' });
+  await repo.audit(user.id, sampleOnly ? 'supplier_sample_origin_approved' : 'supplier_origin_approved', 'supplier', s.id, { origin, justification, synthetic_only: sampleOnly });
   return { origin: o.origin, id: o.id, status: o.status };
 }
 
@@ -144,6 +152,7 @@ export async function listManagedPackages({ sb, store, repo, user }) {
       dependency_scan_current: !!rec.dependency_scan,
       launch_url: status?.report?.launch_url || null,
       publishing: publishingState(rec, attempts),
+      integration_draft: integrationDraft(rec),
       pilot: { attempts: attempts.length, latest: attemptSummary(attempts[0]) }
     });
   }
@@ -174,7 +183,12 @@ export async function renamePackage({ repo, store, user, body }) {
 export async function archivePackage({ repo, store, user, body }) {
   const pkg = requirePkg(body?.package);
   const archived = body?.archived === true;
-  await ownedRecord(repo, store, user, pkg);
+  const { status } = await ownedRecord(repo, store, user, pkg);
+  if (archived && body?.old_validation_only === true) {
+    const state = status?.status || 'unknown';
+    const eligible = ['unknown', 'failed'].includes(state) || (state === 'validating' && Date.now() - Date.parse(status.started_at) >= LOCK_MS);
+    if (!eligible || (await repo.listAttempts(user.id, pkg)).length) throw new HttpError(409, 'archive_not_pending', 'This package has a completed or active validation, or a pilot attempt. Refresh and use Package management if needed.');
+  }
   await repo.upsertPackage({ package_id: pkg, archived, archived_by: archived ? user.id : null, archived_at: archived ? new Date() : null });
   await repo.audit(user.id, archived ? 'package_archived' : 'package_restored', 'package', pkg, {});
   return { package: pkg, archived };
@@ -217,7 +231,48 @@ export function publishingState(rec, attempts = []) {
   if (!PUBLISHING_ENABLED) blockers.push('Publishing is disabled in this release. A reviewed code change is required to enable it after the checks below are verified.');
   for (const i of items) if (!i.checked) blockers.push('Not yet verified: ' + i.label);
   if (!finishedPilot) blockers.push('No finished pilot attempt has been recorded for this package.');
+  const draft = integrationDraft(rec);
+  if (!draft?.online_course_id || !draft?.accreditation_catalog_id) blockers.push('An explicit online course and accreditation catalogue mapping is required.');
+  blockers.push('A verified supplier result and original certificate retrieval mechanism must be integrated before automatic compliance records are enabled.');
   return { enabled: false, publishing_available: PUBLISHING_ENABLED, items, evidence: { finished_pilot_attempt: finishedPilot }, blockers };
+}
+
+// This is a private, fingerprint-bound configuration draft, not a published mapping.
+// The matrix is backed by accreditation_catalog; online_courses uses a UUID.
+// Never infer one from the other, nor write learner data from this preparation flow.
+export function integrationDraft(rec) {
+  const d = rec?.publish_checks?.integration_draft;
+  if (!d || !rec.sha256 || d.package_sha256 !== rec.sha256 || d.supplier_id !== rec.supplier_id) return null;
+  return d;
+}
+
+export async function saveIntegrationDraft({ repo, store, sb, user, body }) {
+  const pkg = requirePkg(body?.package);
+  const { rec, status } = await ownedRecord(repo, store, user, pkg);
+  if (rec.archived || status?.status !== 'validated' || !rec.sha256 || status.sha256 !== rec.sha256 || !rec.supplier_id) {
+    throw new HttpError(409, 'not_ready', 'Validate the package, link its supplier and ensure it is not archived before preparing a mapping.');
+  }
+  const title = cleanText(body?.title, 160);
+  if (title.length < 2) throw new HttpError(400, 'invalid_title', 'Enter a course title.');
+  const onlineId = String(body?.online_course_id || '').toLowerCase();
+  const accreditationId = String(body?.accreditation_catalog_id || '');
+  if (onlineId && !UUID.test(onlineId)) throw new HttpError(400, 'invalid_online_id', 'Choose a valid online course.');
+  if (accreditationId && !/^[1-9][0-9]{0,18}$/.test(accreditationId)) throw new HttpError(400, 'invalid_accreditation_id', 'Choose a valid accreditation.');
+  const [online, accreditation] = await Promise.all([
+    onlineId ? sb.integrationTarget('online', onlineId) : null,
+    accreditationId ? sb.integrationTarget('accreditation', accreditationId) : null
+  ]);
+  if ((onlineId && !online) || (accreditationId && !accreditation)) throw new HttpError(400, 'catalogue_target_missing', 'Selected catalogue item is unavailable or inactive.');
+  const d = {
+    state: 'draft', package_sha256: rec.sha256, supplier_id: rec.supplier_id, title,
+    online_course_id: onlineId || null, online_course_title: online?.title || null,
+    accreditation_catalog_id: accreditationId || null, accreditation_title: accreditation?.description || null,
+    certificate_source: 'supplier_original', verification: 'supplier_confirmation_required',
+    updated_at: new Date().toISOString(), updated_by: user.id
+  };
+  await repo.upsertPackage({ package_id: pkg, publish_checks: { ...(rec.publish_checks || {}), integration_draft: d } });
+  await repo.audit(user.id, 'integration_draft_saved', 'package', pkg, { online_course_id: d.online_course_id, accreditation_catalog_id: d.accreditation_catalog_id });
+  return { draft: d, publishing_enabled: false };
 }
 
 export async function setPublishCheck({ repo, store, user, body }) {
@@ -263,3 +318,4 @@ export async function requestDelete({ repo, store, user, body, sb }) {
   await repo.audit(user.id, 'delete_deferred', 'package', pkg, { checks: checks.map(c => [c.check, c.passed]) });
   throw Object.assign(new HttpError(409, 'deletion_deferred', 'Deletion is deferred: safe deletion cannot be guaranteed yet. Archive the package instead; nothing has been deleted.'), { extra: { checks } });
 }
+

@@ -1,9 +1,15 @@
 [build]
   publish = "."
 
+[context.deploy-preview]
+  command = "node scripts/setup-scorm-preview.mjs"
+
 # esbuild bundles the SCORM functions, which import the Drizzle schema in db/*.ts.
 [functions]
   node_bundler = "esbuild"
+
+[functions.scorm-pilot]
+  external_node_modules = ["pdfjs-dist"]
 
 [[redirects]]
   from = "/"
@@ -31,3 +37,4 @@
   for = "/*.html"
   [headers.values]
     Cache-Control = "no-cache, no-store, must-revalidate"
+

@@ -40,10 +40,11 @@ export function tryNormaliseOrigin(input) {
  * that are approved, on a supplier that is approved and linked to the package.
  */
 export function allowedOriginsFor({ supplier, origins }) {
-  if (!supplier || supplier.status !== 'approved') return [];
+  if (!supplier || !['approved', 'sample_pilot'].includes(supplier.status)) return [];
+  const requiredStatus = supplier.status === 'sample_pilot' ? 'sample_approved' : 'approved';
   const out = new Set();
   for (const o of origins || []) {
-    if (o.supplier_id !== supplier.id || o.status !== 'approved') continue;
+    if (o.supplier_id !== supplier.id || o.status !== requiredStatus) continue;
     const n = tryNormaliseOrigin(o.origin);
     if (n && n === o.origin) out.add(n);
   }
