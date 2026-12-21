@@ -80,7 +80,12 @@ test('demo assignment matrix: real saved pilot pass and attached PDF appear only
  const stored=await h.handle(new Request(APP+evidence,{method:'POST',headers:{authorization:'Bearer t1','content-type':'application/pdf','x-rrta-pilot-only':'confirmed'},body:pdf(SAMPLE)}));
  assert.equal(stored.status,200,await stored.clone().text());m=await matrix();
  assert.equal(m.official,false);assert.equal(m.assignments.find(x=>x.operative==='01').certificate.number,'123456789012345');assert.equal(m.assignments.find(x=>x.operative==='02').certificate,null);
+ const secondEvidence='/api/scorm/pilot/evidence?package='+PKG+'&attempt='+b.id;
+ const duplicate=await h.handle(new Request(APP+secondEvidence,{method:'POST',headers:{authorization:'Bearer t1','content-type':'application/pdf','x-rrta-pilot-only':'confirmed'},body:pdf(SAMPLE)}));
+ assert.equal(duplicate.status,409);assert.equal((await duplicate.json()).error_code,'certificate_already_filed');
+ assert.equal((await matrix()).assignments.find(x=>x.operative==='02').certificate,null);
  const other=await h.call('GET',route,null,{token:'t2'});assert.equal(other.data.assignments.length,0);
  assert.equal((await harness().call('GET',route)).status,403);
  assert.ok(h.sb.calls.every(c=>['list','download'].includes(c[0])),'no live Supabase writes');
 });
+

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { HttpError } from './service.mjs';
 import { integrationDraft } from './governance.mjs';
 import { json, requireSameOrigin } from './http.mjs';
+import { demoSlot, demoLearnerId } from './demo-identity.mjs';
 
 const MAX = 2 * 1024 * 1024;
 const fail = (message) => new HttpError(422, 'invalid_pilot_certificate', message);
@@ -61,11 +62,32 @@ async function bytesFrom(req) {
   } finally {reader.releaseLock();}
   return Buffer.concat(chunks,n);
 }
+// A supplier certificate number is reserved to a single test attempt per administrator.
+// A failed or interrupted upload can retry against its original reservation.
+// This is a duplicate guard, not supplier authentication or live certificate issuance.
+async function reserveCertificate(evidenceStore, user, pkg, id, fingerprint, cert, sha256) {
+  const numberHash = createHash('sha256').update(cert.certificate_number).digest('hex');
+  const key = user.id + '/certificate-index/' + numberHash;
+  const claim = { package: pkg, attempt: String(id), package_sha256: fingerprint, sha256, official: false };
+  const same = prior => prior?.package === claim.package && prior?.attempt === claim.attempt &&
+    prior?.package_sha256 === fingerprint && prior?.sha256 === sha256;
+  const prior = await evidenceStore.get(key, {type:'json'});
+  if (prior) {
+    if (!same(prior)) throw new HttpError(409,'certificate_already_filed','This supplier certificate number is already linked to another test attempt or file.');
+    return;
+  }
+  const result = await evidenceStore.setJSON(key, claim, {onlyIfNew:true});
+  if (result?.modified === false && !same(await evidenceStore.get(key,{type:'json'}))) {
+    throw new HttpError(409,'certificate_already_filed','This supplier certificate number is already linked to another test attempt or file.');
+  }
+}
 export async function pilotEvidence({req, repo, store, evidenceStore, user}) {
   const url=new URL(req.url), pkg=url.searchParams.get('package'), id=url.searchParams.get('attempt');
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(pkg||'') || !/^[1-9]\d{0,9}$/.test(id||'') || +id>2147483647) throw new HttpError(400,'invalid_reference','Choose a valid pilot attempt.');
   const [record, attempt, status]=await Promise.all([repo.getPackage(pkg),repo.getAttempt(+id),store.get(user.id+'/'+pkg,{type:'json'})]);
   if (!record || record.owner_id!==user.id || !attempt || attempt.owner_id!==user.id || attempt.package_id!==pkg || attempt.is_pilot!==true || !/^PILOT-[A-F0-9]+$/.test(attempt.synthetic_learner_id||'') || status?.status!=='validated' || !record.sha256 || status.sha256!==record.sha256) throw new HttpError(404,'pilot_not_found','Validated synthetic pilot attempt not found.');
+  const slot=demoSlot(attempt.synthetic_learner_id);
+  if(slot && attempt.synthetic_learner_id!==demoLearnerId(user.id,pkg,record.sha256,slot)) throw new HttpError(409,'stale_demo_assignment','This synthetic assignment is not for the current validated ZIP. Start a new test assignment.');
   const supplier=record.supplier_id && await repo.getSupplier(record.supplier_id);
   if (!supplier || !['sample_pilot','approved'].includes(supplier.status) || supplier.name?.toLowerCase()!=='protrainings') throw new HttpError(409,'supplier_required','Link the approved ProTrainings sample supplier first.');
   const key=user.id+'/'+pkg+'/'+id+'/'+record.sha256;
@@ -87,9 +109,18 @@ export async function pilotEvidence({req, repo, store, evidenceStore, user}) {
   const bytes=await bytesFrom(req), sha256=createHash('sha256').update(bytes).digest('hex');
   if(existing){
     if(existing.sha256!==sha256)throw new HttpError(409,'evidence_exists','This attempt already has a different PDF attached.');
+    await reserveCertificate(evidenceStore,user,pkg,id,record.sha256,existing,sha256);
     return json(200,preview(existing));
   }
   const cert=await readCertificate(bytes,status.report?.title);
+  // Older pilot uploads predate the number index. Check previous attempts on
+  // this exact package and fingerprint before reserving a new number.
+  for(const prior of await repo.listAttempts(user.id,pkg)){
+    if(String(prior.id)===String(id))continue;
+    const saved=await evidenceStore.get(user.id+'/'+pkg+'/'+prior.id+'/'+record.sha256+'/record',{type:'json'});
+    if(saved?.certificate_number===cert.certificate_number)throw new HttpError(409,'certificate_already_filed','This supplier certificate number is already linked to another test attempt.');
+  }
+  await reserveCertificate(evidenceStore,user,pkg,id,record.sha256,cert,sha256);
   const evidence={...cert, sha256, package_sha256:record.sha256, saved_at:new Date().toISOString(), official:false, source:'manually_supplied_pdf', authenticity_verified:false};
   await evidenceStore.set(key+'/'+sha256+'.pdf',bytes);
   // Conditional creation prevents overwriting another upload for the same attempt.
@@ -98,3 +129,4 @@ export async function pilotEvidence({req, repo, store, evidenceStore, user}) {
   await repo.audit(user.id,'pilot_certificate_attached','package',pkg,{attempt_id:+id,sha256});
   return json(200,preview(evidence));
 }
+
