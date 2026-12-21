@@ -4,6 +4,7 @@ import { HttpError } from './service.mjs';
 import { integrationDraft } from './governance.mjs';
 import { json, requireSameOrigin } from './http.mjs';
 import { demoSlot, demoLearnerId } from './demo-identity.mjs';
+import { allowedOriginsFor } from './origins.mjs';
 
 const MAX = 2 * 1024 * 1024;
 const fail = (message) => new HttpError(422, 'invalid_pilot_certificate', message);
@@ -62,6 +63,30 @@ async function bytesFrom(req) {
   } finally {reader.releaseLock();}
   return Buffer.concat(chunks,n);
 }
+// Only a single administrator-configured synthetic sample is eligible.
+// No request may specify a download URL or supplier identifiers.
+export function sampleDownloadConfig(value) {
+  try {
+    const cfg=typeof value==='string'?JSON.parse(value):value;
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(cfg?.package||''))return null;
+    const u=new URL(cfg.url);
+    if(u.origin!=='https://www.protrainings.uk'||u.username||u.password||u.hash||!/^\/certifications\/[0-9]{1,24}\/wallmount\.pdf$/.test(u.pathname))return null;
+    const keys=[...u.searchParams.keys()].sort();
+    if(keys.join(',')!=='course_id,download,scorm_student_id'||u.searchParams.get('download')!=='true'||!/^\d{1,24}$/.test(u.searchParams.get('course_id'))||!/^\d{1,24}$/.test(u.searchParams.get('scorm_student_id')))return null;
+    return {package:cfg.package,url:u.href};
+  }catch{return null}
+}
+async function downloadSample(config,fetcher) {
+  let response;
+  try {
+    response=await fetcher(config.url,{method:'GET',redirect:'error',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',headers:{Accept:'application/pdf'},signal:AbortSignal.timeout(12000)});
+    if(!response.ok||response.redirected)throw Error('Supplier request failed');
+    return await bytesFrom(response);
+  }catch(e){
+    if(response?.body&&!response.body.locked)await response.body.cancel().catch(()=>{});
+    throw new HttpError(502,'sample_download_failed','The configured sample PDF could not be retrieved. Download it manually and use the file upload fallback.');
+  }
+}
 // A supplier certificate number is reserved to a single test attempt per administrator.
 // A failed or interrupted upload can retry against its original reservation.
 // This is a duplicate guard, not supplier authentication or live certificate issuance.
@@ -81,7 +106,7 @@ async function reserveCertificate(evidenceStore, user, pkg, id, fingerprint, cer
     throw new HttpError(409,'certificate_already_filed','This supplier certificate number is already linked to another test attempt or file.');
   }
 }
-export async function pilotEvidence({req, repo, store, evidenceStore, user}) {
+export async function pilotEvidence({req, repo, store, evidenceStore, user, previewSandbox, sampleDownload, fetcher=fetch}) {
   const url=new URL(req.url), pkg=url.searchParams.get('package'), id=url.searchParams.get('attempt');
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(pkg||'') || !/^[1-9]\d{0,9}$/.test(id||'') || +id>2147483647) throw new HttpError(400,'invalid_reference','Choose a valid pilot attempt.');
   const [record, attempt, status]=await Promise.all([repo.getPackage(pkg),repo.getAttempt(+id),store.get(user.id+'/'+pkg,{type:'json'})]);
@@ -90,9 +115,12 @@ export async function pilotEvidence({req, repo, store, evidenceStore, user}) {
   if(slot && attempt.synthetic_learner_id!==demoLearnerId(user.id,pkg,record.sha256,slot)) throw new HttpError(409,'stale_demo_assignment','This synthetic assignment is not for the current validated ZIP. Start a new test assignment.');
   const supplier=record.supplier_id && await repo.getSupplier(record.supplier_id);
   if (!supplier || !['sample_pilot','approved'].includes(supplier.status) || supplier.name?.toLowerCase()!=='protrainings') throw new HttpError(409,'supplier_required','Link the approved ProTrainings sample supplier first.');
+  const config=previewSandbox?sampleDownloadConfig(sampleDownload):null;
+  const savedPass=attempt.lesson_status==='passed'&&Number(attempt.commit_count)>0;
+  const downloadAvailable=!!(config?.package===pkg&&!record.archived&&savedPass&&allowedOriginsFor({supplier,origins:await repo.listOrigins(supplier.id)}).includes('https://www.protrainings.uk'));
   const key=user.id+'/'+pkg+'/'+id+'/'+record.sha256;
   const existing=await evidenceStore.get(key+'/record',{type:'json'});
-  const preview = evidence => ({evidence, matrix_preview: evidence ? {official:false, learner_id:attempt.synthetic_learner_id, course:evidence.course, target:integrationDraft(record)?.accreditation_title||null, issued:evidence.issued, renewal:evidence.renewal, certificate_number:evidence.certificate_number, saved_status:attempt.lesson_status, saved_score:attempt.score_raw||null, saved_commits:attempt.commit_count||0, match_status:['passed','completed'].includes(attempt.lesson_status)&&attempt.commit_count>0?'saved_result_present':'awaiting_saved_result', identity_verified:false} : null});
+  const preview = evidence => ({evidence, sample_download_available:downloadAvailable&&!evidence, matrix_preview: evidence ? {official:false, learner_id:attempt.synthetic_learner_id, course:evidence.course, target:integrationDraft(record)?.accreditation_title||null, issued:evidence.issued, renewal:evidence.renewal, certificate_number:evidence.certificate_number, saved_status:attempt.lesson_status, saved_score:attempt.score_raw||null, saved_commits:attempt.commit_count||0, match_status:['passed','completed'].includes(attempt.lesson_status)&&attempt.commit_count>0?'saved_result_present':'awaiting_saved_result', identity_verified:false} : null});
   if(req.method==='GET'){
     if(url.pathname.endsWith('/file')){
       if(!existing)throw new HttpError(404,'no_evidence','No certificate saved.');
@@ -106,7 +134,13 @@ export async function pilotEvidence({req, repo, store, evidenceStore, user}) {
   requireSameOrigin(req);
   if(req.headers.get('x-rrta-pilot-only')!=='confirmed')throw new HttpError(400,'pilot_confirmation','Confirm this is synthetic test evidence only.');
   if(record.archived)throw new HttpError(409,'archived','Restore the staged package before adding evidence.');
-  const bytes=await bytesFrom(req), sha256=createHash('sha256').update(bytes).digest('hex');
+  const retrieve=req.headers.get('x-rrta-retrieve-sample')==='confirmed';
+  if(retrieve){
+    if(!downloadAvailable)throw new HttpError(403,'sample_download_unavailable','The configured test download is available only for a saved passed sample attempt in the isolated preview.');
+    if(req.body)throw new HttpError(400,'sample_download_body','The configured test download does not accept a URL or request body.');
+    if(existing)return json(200,preview(existing));
+  }
+  const bytes=retrieve?await downloadSample(config,fetcher):await bytesFrom(req), sha256=createHash('sha256').update(bytes).digest('hex');
   if(existing){
     if(existing.sha256!==sha256)throw new HttpError(409,'evidence_exists','This attempt already has a different PDF attached.');
     await reserveCertificate(evidenceStore,user,pkg,id,record.sha256,existing,sha256);
@@ -121,7 +155,7 @@ export async function pilotEvidence({req, repo, store, evidenceStore, user}) {
     if(saved?.certificate_number===cert.certificate_number)throw new HttpError(409,'certificate_already_filed','This supplier certificate number is already linked to another test attempt.');
   }
   await reserveCertificate(evidenceStore,user,pkg,id,record.sha256,cert,sha256);
-  const evidence={...cert, sha256, package_sha256:record.sha256, saved_at:new Date().toISOString(), official:false, source:'manually_supplied_pdf', authenticity_verified:false};
+  const evidence={...cert, sha256, package_sha256:record.sha256, saved_at:new Date().toISOString(), official:false, source:retrieve?'configured_supplier_sample_download':'manually_supplied_pdf', authenticity_verified:false};
   await evidenceStore.set(key+'/'+sha256+'.pdf',bytes);
   // Conditional creation prevents overwriting another upload for the same attempt.
   const write=await evidenceStore.setJSON(key+'/record',evidence,{onlyIfNew:true});

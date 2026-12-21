@@ -48,7 +48,7 @@ export function pilotHandler(deps) {
         return json(405,{error:'Method not allowed.'});
       }
       if (route === '/api/scorm/pilot/evidence' || route === '/api/scorm/pilot/evidence/file') {
-        return await pilotEvidence({req, repo, store, evidenceStore: deps.evidenceStore, user});
+        return await pilotEvidence({req, repo, store, evidenceStore: deps.evidenceStore, user, previewSandbox:deps.previewSandbox, sampleDownload:deps.sampleDownload, fetcher:deps.sampleFetch});
       }
       if (route === '/api/scorm/pilot/attempts') {
         if (req.method !== 'GET') return json(405, { error: 'GET required.' });
@@ -99,4 +99,5 @@ export function manageHandler(deps) {
     }
   };
 }
+
 

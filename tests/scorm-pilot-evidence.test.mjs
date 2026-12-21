@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, USER, OTHER, PKG, PKG2, APP } from './helpers/pilot-harness.mjs';
-import { readCertificate, parseCertificateText } from '../netlify/lib/scorm/pilot-evidence.mjs';
+import { readCertificate, parseCertificateText, sampleDownloadConfig } from '../netlify/lib/scorm/pilot-evidence.mjs';
 
 const COURSE='Silica and Dust Awareness';
 const SAMPLE='ProTrainings hereby certifies that SYNTHETIC LEARNER PILOT has successfully completed Silica and Dust Awareness Training Date Issued: 18 Dec 2026 Renewal Date: 17 Dec 2027 Certificate Number: 123456789012345';
@@ -17,8 +17,8 @@ test('read sample fields and reject employee names, wrong course, impossible dat
   for(const s of [SAMPLE.replace('SYNTHETIC LEARNER PILOT','EMPLOYEE TEST'),SAMPLE.replace('Silica and Dust Awareness','Wrong Course'),SAMPLE.replace('18 Dec','31 Feb'),SAMPLE.replace('2027','2025'),SAMPLE.replace('123456789012345','')])assert.throws(()=>parseCertificateText(s,COURSE));
   await assert.rejects(readCertificate(Buffer.from('not a PDF'),COURSE));
 });
-async function setup(){
-  const h=harness();const supplier=await h.repo.createSupplier({name:'ProTrainings',status:'sample_pilot'});
+async function setup(options){
+  const h=harness(options);const supplier=await h.repo.createSupplier({name:'ProTrainings',status:'sample_pilot'});
   const sha='a'.repeat(64);await h.store.setJSON(USER+'/'+PKG,{status:'validated',sha256:sha,report:{title:COURSE}});
   await h.repo.upsertPackage({package_id:PKG,owner_id:USER,sha256:sha,supplier_id:supplier.id});
   const a=await h.repo.createAttempt({owner_id:USER,package_id:PKG,attempt_no:1,synthetic_learner_id:'PILOT-ABCD1234',synthetic_learner_name:'Pilot, Synthetic Learner'});
@@ -89,3 +89,45 @@ test('demo assignment matrix: real saved pilot pass and attached PDF appear only
  assert.ok(h.sb.calls.every(c=>['list','download'].includes(c[0])),'no live Supabase writes');
 });
 
+
+
+const TEST_URL='https://www.protrainings.uk/certifications/123456/wallmount.pdf?download=true&scorm_student_id=456789&course_id=123';
+const previewSandbox={appOrigin:APP,sandboxOrigin:'https://sandbox.rrta-test.co.uk'};
+test('sample download configuration rejects arbitrary URLs, credentials, redirects and unexpected query fields',()=>{
+ const config={package:PKG,url:TEST_URL};
+ assert.equal(sampleDownloadConfig(config).url,TEST_URL);
+ for(const url of [TEST_URL.replace('www.protrainings.uk','protrainings.uk.example.com'),TEST_URL.replace('https:','http:'),TEST_URL.replace('www.','user@www.'),TEST_URL+'#test',TEST_URL+'&next=https://example.com',TEST_URL.replace('wallmount.pdf','other.pdf'),TEST_URL+'&course_id=987'])assert.equal(sampleDownloadConfig({...config,url}),null);
+ assert.equal(sampleDownloadConfig({...config,package:'invalid'}),null);
+});
+test('preview retrieves only the configured PDF after saved pass and approved origin, then files exactly once',async()=>{
+ let calls=0;
+ const file=pdf(SAMPLE),config={package:PKG,url:TEST_URL};
+ const {h,a,request,supplier}=await setup({previewSandbox,sampleDownload:config,sampleFetch:async(url,opts)=>{
+   calls++;assert.equal(url,TEST_URL);assert.equal(opts.redirect,'error');assert.equal(opts.credentials,'omit');assert.deepEqual(opts.headers,{Accept:'application/pdf'});
+   return new Response(file,{headers:{'content-type':'application/pdf'}});
+ }});
+ const headers={'x-rrta-pilot-only':'confirmed','x-rrta-retrieve-sample':'confirmed'};
+ const retrieve=()=>request('POST',undefined,undefined,headers);
+ assert.equal((await retrieve()).status,403);
+ await h.repo.updateAttempt(a.id,{lesson_status:'passed',commit_count:1,score_raw:'91'});
+ assert.equal((await retrieve()).status,403);
+ const origin=await h.repo.addOrigin({supplier_id:supplier.id,origin:'https://www.protrainings.uk',status:'sample_approved',justification:'Test-only approved origin',added_by:USER});
+ assert.equal((await (await request('GET')).json()).sample_download_available,true);
+ assert.equal((await request('POST',undefined,Buffer.from('arbitrary URL'),headers)).status,400);
+ assert.equal(calls,0);
+ const result=await retrieve();assert.equal(result.status,200,await result.clone().text());
+ const d=await result.json();assert.equal(d.evidence.source,'configured_supplier_sample_download');assert.equal(d.matrix_preview.official,false);assert.equal(d.evidence.authenticity_verified,false);assert.equal(d.sample_download_available,false);
+ assert.equal((await retrieve()).status,200);assert.equal(calls,1);
+ await h.repo.revokeOrigin(origin.id,USER);
+ assert.equal((await retrieve()).status,403);assert.equal(calls,1);
+ assert.equal(h.sb.calls.length,0);
+});
+test('sample retrieval remains disabled outside isolated preview; failed downloads do not file evidence',async()=>{
+ const config={package:PKG,url:TEST_URL};
+ for(const [preview,expected] of [[null,403],[previewSandbox,502]]){
+   let calls=0;const {h,a,request,supplier}=await setup({previewSandbox:preview,sampleDownload:config,sampleFetch:async()=>{calls++;return new Response('not a PDF',{headers:{'content-type':'text/html'}})}});
+   await h.repo.updateAttempt(a.id,{lesson_status:'passed',commit_count:1});await h.repo.addOrigin({supplier_id:supplier.id,origin:'https://www.protrainings.uk',status:'sample_approved',justification:'Test-only approved origin',added_by:USER});
+   const r=await request('POST',undefined,undefined,{'x-rrta-pilot-only':'confirmed','x-rrta-retrieve-sample':'confirmed'});
+   assert.equal(r.status,expected,await r.clone().text());assert.equal(calls,preview?1:0);assert.equal(h.evidenceStore.m.size,0);
+ }
+});

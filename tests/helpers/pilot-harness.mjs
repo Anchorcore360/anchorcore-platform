@@ -40,7 +40,7 @@ export async function seedValidated(store, userId, pkg, zip) {
   return sha256;
 }
 
-export function harness({ users = { t1: USER, t2: OTHER }, sandboxOriginEnv = '', previewSandbox = null } = {}) {
+export function harness({ users = { t1: USER, t2: OTHER }, sandboxOriginEnv = '', previewSandbox = null, sampleDownload = null, sampleFetch } = {}) {
   const repo = memoryRepo(), store = memoryBlobs(), contentStore = memoryBlobs(), evidenceStore = memoryBlobs();
   const zips = {};
   const sb = fakeSupabase(zips);
@@ -50,7 +50,7 @@ export function harness({ users = { t1: USER, t2: OTHER }, sandboxOriginEnv = ''
     if (!id) throw new HttpError(401, 'not_signed_in', 'Sign in.');
     return { sb, user: { id } };
   };
-  const pilot = pilotHandler({ repo, store, contentStore, evidenceStore, authenticate, sandboxOriginEnv: previewSandbox?.sandboxOrigin || sandboxOriginEnv, previewSandbox });
+  const pilot = pilotHandler({ repo, store, contentStore, evidenceStore, authenticate, sandboxOriginEnv: previewSandbox?.sandboxOrigin || sandboxOriginEnv, previewSandbox, sampleDownload, sampleFetch });
   const manage = manageHandler({ repo, store, authenticate });
   const call = async (method, path, body, { token = 't1', origin = APP, headers = {} } = {}) => {
     const h = path.startsWith('/api/scorm/manage') ? manage : pilot;
@@ -61,5 +61,6 @@ export function harness({ users = { t1: USER, t2: OTHER }, sandboxOriginEnv = ''
   const handle = req => (new URL(req.url).pathname.startsWith('/api/scorm/manage') ? manage : pilot)(req);
   return { repo, store, contentStore, evidenceStore, zips, sb, call, handle };
 }
+
 
 

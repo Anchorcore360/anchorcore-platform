@@ -20,8 +20,10 @@ export default (req) => pilotHandler({
   evidenceStore: getStore({ name: 'scorm-pilot-evidence', consistency: 'strong' }),
   authenticate: academyAdmin,
   sandboxOriginEnv: previewSandbox?.sandboxOrigin || process.env.SCORM_SANDBOX_ORIGIN || '',
-  previewSandbox
+  previewSandbox,
+  sampleDownload: previewSandbox ? process.env.SCORM_PROTRAININGS_SAMPLE_DOWNLOAD : null
 })(req);
 
 export const config = { path: ['/api/scorm/pilot/demo','/api/scorm/pilot/session', '/api/scorm/pilot/commit', '/api/scorm/pilot/attempts', '/api/scorm/pilot/reset', '/api/scorm/pilot/evidence', '/api/scorm/pilot/evidence/file', '/api/scorm/pilot/content/*', '/api/scorm/pilot/csp-report/*'] };
+
 
