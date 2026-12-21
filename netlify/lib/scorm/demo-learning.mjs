@@ -3,7 +3,7 @@
 // package, owner and validated ZIP fingerprint. No live learning tables are written.
 import { demoSlot, demoLearnerId } from './demo-identity.mjs';
 import { HttpError } from './service.mjs';
-import { listManagedPackages } from './governance.mjs';
+import { listManagedPackages, integrationDraft } from './governance.mjs';
 import { attemptSummary, SYNTHETIC_NAME } from './pilot.mjs';
 
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
@@ -31,12 +31,30 @@ export async function makeDemoAssignment({repo,store,user,body}){
   }
   throw new HttpError(409,'assignment_retry','Another assignment was created at the same time. Refresh and retry.');
 }
+// This is an intended catalogue mapping, not an assignment or accreditation write.
+async function filingMapping(record,sb){
+  const d=integrationDraft(record);
+  if(!d)return {state:'not_prepared',online:null,accreditation:null,official:false};
+  async function target(kind,id,title){
+    if(!id)return {state:'new_required',id:null,title};
+    try{
+      const current=await sb.integrationTarget(kind,id);
+      if(current)return {state:'existing',id,title:kind==='online'?current.title:current.description};
+    }catch{}
+    return {state:'unavailable',id,title};
+  }
+  const [online,accreditation]=await Promise.all([target('online',d.online_course_id,d.online_course_title||d.title),target('accreditation',d.accreditation_catalog_id,d.accreditation_title||d.title)]);
+  const state=[online,accreditation].some(x=>x.state==='unavailable')?'review_required':[online,accreditation].some(x=>x.state==='new_required')?'new_entries_required':'draft_mapped';
+  return {state,online,accreditation,official:false};
+}
 export async function demoLearningMatrix({sb,repo,store,evidenceStore,user}){
   const managed=await listManagedPackages({sb,repo,store,user});
   const courses=managed.filter(p=>!p.archived&&p.validation_status==='validated').map(p=>({id:p.package,title:p.display_name,supplier:p.supplier?.name||'RRTA / not specified'}));
   const assignments=[],previous=[];
   for(const course of courses){
     const {record,status}=await validatedPackage({repo,store,user,pkg:course.id});
+    course.original_title=status.report?.title||course.title;
+    course.mapping=await filingMapping(record,sb);
     const attempts=await repo.listAttempts(user.id,course.id);
     for(const a of attempts){
       const slot=demoSlot(a.synthetic_learner_id);
@@ -46,9 +64,10 @@ export async function demoLearningMatrix({sb,repo,store,evidenceStore,user}){
       const ev=await evidenceStore.get(user.id+'/'+course.id+'/'+a.id+'/'+record.sha256+'/record',{type:'json'});
       const certificate=ev&&ev.package_sha256===record.sha256&&ev.official===false?{number:ev.certificate_number,issued:ev.issued,renewal:ev.renewal,official:false,source:ev.source}:null;
       if(!slot&&!passed&&!certificate)continue;
-      const row={package:course.id,course:course.title,operative:slot||null,learner_id:a.synthetic_learner_id,attempt_id:a.id,assigned_at:slot?a.started_at:null,status:a.lesson_status,score:a.score_raw,commits:a.commit_count,closed:a.closed,certificate,passed,official:false};
+      const row={package:course.id,course:course.title,operative:slot||null,learner_id:a.synthetic_learner_id,attempt_id:a.id,assigned_at:slot?a.started_at:null,status:a.lesson_status,score:a.score_raw,commits:a.commit_count,closed:a.closed,certificate,passed,filing_state:!passed?'result_pending':!certificate?'certificate_pending':course.mapping.state==='draft_mapped'?'draft_mapped_unverified':course.mapping.state,official:false};
       (slot?assignments:previous).push(row);
     }
   }
   return {official:false,operatives:DEMO_OPERATIVES,courses,assignments,previous};
 }
+

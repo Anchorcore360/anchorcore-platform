@@ -80,6 +80,19 @@ test('demo assignment matrix: real saved pilot pass and attached PDF appear only
  const stored=await h.handle(new Request(APP+evidence,{method:'POST',headers:{authorization:'Bearer t1','content-type':'application/pdf','x-rrta-pilot-only':'confirmed'},body:pdf(SAMPLE)}));
  assert.equal(stored.status,200,await stored.clone().text());m=await matrix();
  assert.equal(m.official,false);assert.equal(m.assignments.find(x=>x.operative==='01').certificate.number,'123456789012345');assert.equal(m.assignments.find(x=>x.operative==='02').certificate,null);
+ assert.equal(m.courses[0].mapping.state,'not_prepared');
+ assert.equal(m.assignments.find(x=>x.operative==='01').filing_state,'not_prepared');
+ const mappingRoute='/api/scorm/manage/package/integration-draft';
+ let mapped=await h.call('POST',mappingRoute,{package:PKG,title:COURSE,online_course_id:null,accreditation_catalog_id:null});
+ assert.equal(mapped.status,200);
+ m=await matrix();assert.equal(m.courses[0].mapping.state,'new_entries_required');assert.equal(m.courses[0].mapping.online.title,COURSE);assert.equal(m.assignments.find(x=>x.operative==='01').filing_state,'new_entries_required');
+ const onlineId='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+ h.sb.integrationTarget=async(kind,id)=>kind==='online'&&id===onlineId?{id,title:COURSE}:kind==='accreditation'&&id==='42'?{id,description:COURSE}:null;
+ mapped=await h.call('POST',mappingRoute,{package:PKG,title:COURSE,online_course_id:onlineId,accreditation_catalog_id:'42'});
+ assert.equal(mapped.status,200);
+ m=await matrix();assert.equal(m.courses[0].mapping.state,'draft_mapped');assert.equal(m.courses[0].mapping.online.id,onlineId);assert.equal(m.assignments.find(x=>x.operative==='01').filing_state,'draft_mapped_unverified');assert.equal(m.official,false);
+ h.sb.integrationTarget=async()=>null;
+ m=await matrix();assert.equal(m.courses[0].mapping.state,'review_required');assert.equal(m.assignments.find(x=>x.operative==='01').filing_state,'review_required');
  const secondEvidence='/api/scorm/pilot/evidence?package='+PKG+'&attempt='+b.id;
  const duplicate=await h.handle(new Request(APP+secondEvidence,{method:'POST',headers:{authorization:'Bearer t1','content-type':'application/pdf','x-rrta-pilot-only':'confirmed'},body:pdf(SAMPLE)}));
  assert.equal(duplicate.status,409);assert.equal((await duplicate.json()).error_code,'certificate_already_filed');
@@ -131,3 +144,4 @@ test('sample retrieval remains disabled outside isolated preview; failed downloa
    assert.equal(r.status,expected,await r.clone().text());assert.equal(calls,preview?1:0);assert.equal(h.evidenceStore.m.size,0);
  }
 });
+
