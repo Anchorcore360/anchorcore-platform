@@ -429,6 +429,7 @@ test('package management: rename, archive, duplicates by hash; publishing and de
   assert.equal((await h.call('POST', '/api/scorm/manage/package/rename', { package: PKG, display_name: 'Dust Awareness — pilot copy' })).data.display_name, 'Dust Awareness — pilot copy');
   assert.equal((await h.call('POST', '/api/scorm/manage/package/rename', { package: PKG, display_name: ' ' })).status, 400);
   assert.equal((await h.call('POST', '/api/scorm/manage/package/rename', { package: PKG, display_name: 'Hijack' }, { token: 't2' })).status, 403);
+  assert.equal((await h.call('POST', '/api/scorm/manage/package/archive', { package: PKG2, archived: true, old_validation_only: true })).status, 409, 'validated package protected from old-validation archive');
   assert.equal((await h.call('POST', '/api/scorm/manage/package/archive', { package: PKG2, archived: true })).data.archived, true);
   assert.equal((await h.call('POST', '/api/scorm/pilot/session', { package: PKG2 })).status, 409, 'archived packages cannot be piloted');
   assert.equal((await h.call('GET', '/api/scorm/manage/packages')).data.packages.find(p => p.package === PKG).duplicates.find(d => d.mine).archived, true);
@@ -494,3 +495,4 @@ test('regression: SCORM pages parse and keep the existing preview, upload and va
   assert.ok(!/allow-same-origin['"]\s*\)/.test(pilot) && pilot.includes("'opaque-origin':'allow-scripts allow-forms'"));
   assert.match(pilot, /PILOT PLAYBACK/);
 });
+
