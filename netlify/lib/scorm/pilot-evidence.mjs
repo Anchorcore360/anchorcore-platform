@@ -33,11 +33,22 @@ export function parseCertificateText(text, expectedCourse) {
 }
 export async function readCertificate(bytes, course) {
   if (bytes.byteLength > MAX || Buffer.from(bytes.subarray(0,5)).toString() !== '%PDF-') throw fail('Choose a PDF no larger than 2 MB.');
-  let task, stage='reader module';
+  let task, stage='reader geometry runtime';
   try {
     // Make the Node fake worker an explicit module dependency. PDF.js usually
     // resolves it dynamically relative to pdf.mjs, which can omit it from a
     // serverless bundle. No browser worker, CDN or external script is used.
+    // PDF.js initialises DOMMatrix/Path2D even for text-only extraction.
+    // Netlify's Node runtime has no browser DOM and optional dependencies
+    // may not be traced; load the native geometry implementation explicitly.
+    const canvas = await import('@napi-rs/canvas');
+    for(const key of ['DOMMatrix','Path2D','ImageData']){
+      if(typeof globalThis[key]==='undefined'){
+        if(typeof canvas[key]!=='function')throw Error('Geometry runtime unavailable');
+        globalThis[key]=canvas[key];
+      }
+    }
+    stage='reader module';
     const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
     stage='reader worker';
     const { WorkerMessageHandler } = await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
@@ -177,4 +188,5 @@ export async function pilotEvidence({req, repo, store, evidenceStore, user, prev
   await repo.audit(user.id,'pilot_certificate_attached','package',pkg,{attempt_id:+id,sha256});
   return json(200,preview(evidence));
 }
+
 

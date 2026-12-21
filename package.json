@@ -6,6 +6,7 @@
     "test:browser": "node --test tests/browser/*.browser.mjs"
   },
   "dependencies": {
+    "@napi-rs/canvas": "0.1.100",
     "@netlify/blobs": "^10.0.0",
     "@netlify/database": "^2.0.4",
     "drizzle-orm": "^1.0.0-beta.22",

@@ -9,8 +9,8 @@
   node_bundler = "esbuild"
 
 [functions.scorm-pilot]
-  external_node_modules = ["pdfjs-dist"]
-included_files = ["node_modules/pdfjs-dist/legacy/build/pdf.mjs", "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"]
+  external_node_modules = ["pdfjs-dist", "@napi-rs/canvas"]
+included_files = ["node_modules/pdfjs-dist/legacy/build/pdf.mjs", "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs", "node_modules/@napi-rs/canvas/**", "node_modules/@napi-rs/canvas-linux-x64-gnu/**", "node_modules/@napi-rs/canvas-linux-arm64-gnu/**"]
 
 [[redirects]]
   from = "/"
@@ -38,5 +38,6 @@ included_files = ["node_modules/pdfjs-dist/legacy/build/pdf.mjs", "node_modules/
   for = "/*.html"
   [headers.values]
     Cache-Control = "no-cache, no-store, must-revalidate"
+
 
 
