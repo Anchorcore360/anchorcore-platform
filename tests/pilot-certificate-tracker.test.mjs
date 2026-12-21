@@ -30,3 +30,15 @@ test('display UK dates without interpreting missing values',()=>{
  assert.equal(tracker.date(cert.renewal),'17/12/2027');
  assert.equal(tracker.date(null),'—');
 });
+test('course-first picker searches course names and suppliers',()=>{
+ const courses=[{id:'a',title:'Silica and Dust Awareness',supplier:'ProTrainings'},{id:'b',title:'Customer Service',supplier:'RRTA Academy'}];
+ assert.deepEqual(tracker.filterCourses(courses,'  dust ').map(c=>c.id),['a']);
+ assert.deepEqual(tracker.filterCourses(courses,'protrainings').map(c=>c.id),['a']);
+ assert.deepEqual(tracker.filterCourses(courses,'').map(c=>c.id),['a','b']);
+ assert.deepEqual(tracker.filterCourses(courses,'unmatched'),[]);
+});
+test('selected course learner list excludes results for other courses and preserves assignment status',()=>{
+ const data={operatives:[{id:'01',name:'Demo 1'},{id:'02',name:'Demo 2'},{id:'03',name:'Demo 3'}],assignments:[{package:'a',operative:'01',passed:true},{package:'b',operative:'02',passed:true},{package:'a',operative:'03',status:'incomplete'}],previous:[{package:'a',operative:'02',passed:true}]};
+ assert.deepEqual(tracker.courseLearners(data,'a').map(p=>[p.id,p.assignment?.passed??p.assignment?.status??null]),[['01',true],['02',null],['03','incomplete']]);
+ assert.deepEqual(tracker.courseLearners(data,'b').map(p=>[p.id,!!p.assignment]),[['01',false],['02',true],['03',false]]);
+});

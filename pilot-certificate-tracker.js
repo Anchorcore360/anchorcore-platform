@@ -24,5 +24,7 @@
  }
  function date(value){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(value||'');return m?m[3]+'/'+m[2]+'/'+m[1]:'—'}
  function view(params){return params.get('view')==='assign'||(!params.has('view')&&params.has('course'))?'assign':'tracker'}
- return {status,mapping,records,filter,date,view};
+ function filterCourses(courses,query=''){const q=String(query).trim().toLowerCase();return (courses||[]).filter(c=>!q||[c.title,c.supplier].some(v=>String(v??'').toLowerCase().includes(q)))}
+ function courseLearners(data,courseId){const assigned=new Map((data.assignments||[]).filter(a=>a.package===courseId).map(a=>[a.operative,a]));return (data.operatives||[]).map(p=>({...p,assignment:assigned.get(p.id)||null}))}
+ return {status,mapping,records,filter,date,view,filterCourses,courseLearners};
 });
