@@ -33,18 +33,32 @@ export function parseCertificateText(text, expectedCourse) {
 }
 export async function readCertificate(bytes, course) {
   if (bytes.byteLength > MAX || Buffer.from(bytes.subarray(0,5)).toString() !== '%PDF-') throw fail('Choose a PDF no larger than 2 MB.');
-  let task;
+  let task, stage='reader module';
   try {
+    // Make the Node fake worker an explicit module dependency. PDF.js usually
+    // resolves it dynamically relative to pdf.mjs, which can omit it from a
+    // serverless bundle. No browser worker, CDN or external script is used.
     const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    stage='reader worker';
+    const { WorkerMessageHandler } = await import('pdfjs-dist/legacy/build/pdf.worker.mjs');
+    if(!WorkerMessageHandler)throw Error('Worker unavailable');
+    globalThis.pdfjsWorker={WorkerMessageHandler};
+    stage='opening PDF';
     task = getDocument({data: new Uint8Array(bytes), password: '', isEvalSupported:false, useSystemFonts:false, disableFontFace:true, stopAtErrors:true, enableXfa:false});
     const doc = await task.promise;
     if (doc.numPages !== 1) throw fail('Choose the single-page wallmount certificate.');
+    stage='extracting text';
     const page = await doc.getPage(1);
     const result = await page.getTextContent();
     return parseCertificateText(result.items.map(x => x.str || '').join(' '), course);
   } catch (e) {
     if (e instanceof HttpError) throw e;
-    throw fail('PDF text could not be read. Use the original supplier wallmount PDF.');
+    // Emit only a fixed stage and recognised category, never supplier URLs,
+    // PDF text, filenames, stack traces or learner information.
+    const name = ['PasswordException','InvalidPDFException','FormatError','MissingPDFException','UnknownErrorException','ReferenceError','TypeError','Error'].includes(e?.name)?e.name:'UnknownError';
+    const kind=e?.code==='ERR_MODULE_NOT_FOUND'?'module missing':name;
+    console.warn('[scorm-pdf] reader failure:',stage,kind);
+    throw fail('PDF was received but could not be read ('+stage+': '+kind+'). Use the original supplier wallmount PDF or retry after a reader update.');
   } finally { if (task) await task.destroy().catch(()=>{}); }
 }
 async function bytesFrom(req) {
