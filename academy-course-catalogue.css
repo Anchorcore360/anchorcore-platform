@@ -1,0 +1,92 @@
+/* RRTA course catalogue — use only inside the library view. */
+#libraryPanel{padding:0;background:transparent;border:0;box-shadow:none;margin:22px 0 0}
+.catalogue-heading{display:flex;justify-content:space-between;gap:18px;align-items:center;margin-bottom:15px}
+.catalogue-heading h2{font-size:20px;margin:0;color:#172231;letter-spacing:-.03em}
+.catalogue-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.catalogue-tools .lms-action{font-size:13px;padding:10px 13px}
+.catalogue-alert{display:flex;align-items:center;gap:10px;padding:10px 13px;border:1px solid #ecd8a7;border-radius:9px;background:#fff9ec;color:#785b21;font-size:12px;line-height:1.5;margin:0 0 16px}
+.catalogue-alert:before{content:"";flex:none;width:7px;height:7px;background:#bd8a20;border-radius:50%}
+.catalogue-filterbox{background:white;border:1px solid #dfe4ea;border-radius:12px;padding:15px 16px;margin-bottom:18px;box-shadow:0 2px 8px rgba(31,42,55,.025)}
+.catalogue-switch{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:13px}
+.catalogue-switch button{padding:8px 12px;border:0;border-radius:7px;color:#556275;font:inherit;font-size:13px;font-weight:650;cursor:pointer;background:transparent}
+.catalogue-switch button[aria-pressed="true"]{background:#182536;color:white}
+.catalogue-switch button span{margin-left:6px;font-size:11px;opacity:.8}
+.catalogue-filters{display:grid;grid-template-columns:minmax(180px,1.6fr) repeat(3,minmax(120px,1fr)) auto;align-items:end;gap:10px}
+.catalogue-filters label{font-size:11px;font-weight:700;display:grid;gap:5px;color:#566477}
+.catalogue-filters input,.catalogue-filters select{width:100%;min-width:0;border:1px solid #d7dfe6;background:#fff;border-radius:7px;height:39px;padding:0 10px;font:inherit;font-size:13px;color:#263549}
+.catalogue-filters input::placeholder{color:#8b96a5}
+.catalogue-view{display:flex;gap:3px;border:1px solid #d7dfe6;border-radius:8px;padding:3px;height:39px;align-items:center}
+.catalogue-view button{border:0;background:white;color:#526174;border-radius:5px;font-size:13px;padding:7px 9px;cursor:pointer;white-space:nowrap}
+.catalogue-view button[aria-pressed="true"]{background:#edf1f5;color:#182536;font-weight:700}
+.catalogue-resultline{display:flex;justify-content:space-between;gap:10px;align-items:center;margin:0 0 12px;font-size:13px;color:#566477}
+.catalogue-resultline button{color:#a60f23;background:transparent;border:0;padding:4px;cursor:pointer;font-weight:650}
+#courseGrid.catalogue-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,255px),1fr));gap:18px;margin-top:0}
+.catalogue-card{display:flex;flex-direction:column;overflow:hidden;background:#fff;border:1px solid #dfe4e9;border-radius:12px;min-width:0;box-shadow:0 3px 9px rgba(22,34,48,.045);transition:border-color .18s,box-shadow .18s}
+.catalogue-card:hover{border-color:#b9c5d1;box-shadow:0 6px 20px rgba(22,34,48,.09)}
+.catalogue-art{position:relative;aspect-ratio:2.25;min-height:100px;background:#334352 center center/cover no-repeat;overflow:hidden}
+.catalogue-art:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(13,22,33,.24),transparent 55%)}
+.catalogue-status{position:absolute;top:11px;left:11px;z-index:1;background:#fff;color:#324054;border-radius:5px;padding:5px 8px;font-weight:750;font-size:11px;box-shadow:0 2px 7px #0002}
+.catalogue-status.active{background:#e4f4eb;color:#206140}.catalogue-status.pilot{background:#fff2d0;color:#795710}.catalogue-status.validation{background:#fce6e7;color:#9b2734}
+.catalogue-cardbody{display:flex;flex-direction:column;padding:16px;flex:1;min-width:0}
+.catalogue-providerline{display:flex;align-items:center;gap:8px;min-height:35px;margin-bottom:7px;flex-wrap:wrap}
+.catalogue-provider{font-weight:750;font-size:12px;color:#364152}
+.catalogue-provider.protrainings{color:#9e1828;font-weight:850}.catalogue-provider.rrta{color:#ad1429}
+.catalogue-category{font-size:11px;color:#677586;border-left:1px solid #d7dfe7;padding-left:8px}
+.catalogue-card h3{font-size:17px;font-weight:780;line-height:1.3;letter-spacing:-.025em;margin:1px 0 8px;color:#162234;overflow-wrap:anywhere}
+.catalogue-desc{color:#647284;font-size:12.5px;line-height:1.55;margin:0 0 15px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-height:39px}
+.catalogue-meta{display:flex;gap:7px;flex-wrap:wrap;color:#5c697a;font-size:11px;margin:auto 0 11px}
+.catalogue-meta span{background:#f1f4f7;border-radius:5px;padding:4px 7px}
+.catalogue-actions{border-top:1px solid #e7ebf0;padding-top:11px;display:flex;gap:7px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.catalogue-actions a,.catalogue-actions button{font:inherit;font-weight:750;font-size:12px;text-decoration:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:8px 10px;border:1px solid #d8dfe6;border-radius:7px;background:white;color:#3c4a5b;min-width:0}
+.catalogue-actions .catalogue-primary{background:#b20f22;color:white;border-color:#b20f22}
+.catalogue-actions button:disabled{color:#8793a0;background:#f3f5f7;cursor:default}
+#courseGrid.catalogue-list{display:grid;grid-template-columns:1fr;gap:10px}
+.catalogue-list .catalogue-card{display:grid;grid-template-columns:200px 1fr}.catalogue-list .catalogue-art{min-height:100%;aspect-ratio:unset}.catalogue-list .catalogue-cardbody{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,auto);align-content:center;gap:0 15px}.catalogue-list .catalogue-providerline,.catalogue-list h3,.catalogue-list .catalogue-desc{grid-column:1}.catalogue-list .catalogue-meta{grid-column:2;grid-row:1/3;justify-content:flex-end}.catalogue-list .catalogue-actions{grid-column:2;grid-row:3;align-self:end;justify-content:flex-end;border:0}.catalogue-list .catalogue-desc{margin-bottom:0;min-height:0}
+.catalogue-error{margin:12px 0;padding:10px 12px;background:#fcebed;color:#79202b;border-radius:8px;font-size:13px}
+#libraryPanel button:focus-visible,#libraryPanel a:focus-visible,#libraryPanel input:focus-visible,#libraryPanel select:focus-visible{outline:3px solid #839fbe;outline-offset:2px}
+@media(max-width:1200px){.catalogue-filters{grid-template-columns:repeat(3,minmax(0,1fr))}.catalogue-filters label:first-child{grid-column:span 2}.catalogue-view{width:max-content}}
+@media(max-width:700px){.catalogue-heading{align-items:flex-start;flex-direction:column}.catalogue-filters{grid-template-columns:1fr 1fr}.catalogue-filters label:first-child{grid-column:1/-1}.catalogue-list .catalogue-card{grid-template-columns:112px 1fr}.catalogue-list .catalogue-cardbody{display:flex}.catalogue-list .catalogue-meta,.catalogue-list .catalogue-actions{justify-content:flex-start}#courseGrid.catalogue-grid{grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr))}}
+
+.catalogue-art[data-art="unclassified"]{background:linear-gradient(125deg,#273447,#506579)}
+
+.catalogue-result-tools{display:flex;align-items:center;gap:14px;flex-wrap:wrap;justify-content:flex-end}.catalogue-result-tools label{display:flex;align-items:center;gap:6px;font-size:12px;font-weight:650;color:#526174;cursor:pointer}.catalogue-result-tools label[hidden]{display:none}.catalogue-result-tools input{accent-color:#b20f22}
+
+/* Consistent catalogue footers: secondary controls above one aligned primary row.
+   Scoped to course-library grid cards, not review cards or the compact list view. */
+#libraryPanel #courseGrid.catalogue-grid:not(.catalogue-list) .catalogue-actions{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  grid-template-rows:repeat(2,minmax(36px,auto));
+  grid-auto-flow:row dense;
+  gap:7px;
+  align-items:stretch;
+}
+#libraryPanel #courseGrid.catalogue-grid:not(.catalogue-list) .catalogue-actions>a,
+#libraryPanel #courseGrid.catalogue-grid:not(.catalogue-list) .catalogue-actions>button{
+  width:100%;
+  min-height:36px;
+  text-align:center;
+  padding:7px 5px;
+}
+#libraryPanel #courseGrid.catalogue-grid:not(.catalogue-list) .catalogue-actions>.catalogue-primary{
+  grid-row:2;
+  grid-column:1/-1;
+}
+
+.course-manager{width:min(940px,calc(100vw - 26px));max-height:85vh;padding:20px;border:1px solid #dce3ea;border-radius:14px;color:#263341;background:white;box-shadow:0 18px 70px #17233248}
+.course-manager::backdrop{background:#1825368c}
+.course-manager-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:12px}
+.course-manager-head h2{margin:0;font-size:21px}
+.course-manager-head p{margin:5px 0 0;font-size:13px;color:#647284}
+.course-manager-note{padding:10px 12px;border-radius:7px;background:#f0f4f8;color:#46576b;font-size:12px;line-height:1.5}
+.course-manager-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin:14px 0}
+.course-manager-tools label{display:grid;gap:4px;flex:1;min-width:170px;color:#536273;font-size:12px;font-weight:700}
+.course-manager-tools input{height:37px;border:1px solid #cbd5e1;border-radius:7px;padding:0 10px;font:inherit}
+.course-manager-row{display:grid;grid-template-columns:100px minmax(120px,1fr) auto;align-items:center;gap:12px;padding:10px 0;border-top:1px solid #e0e6ed}
+.course-manager-row .catalogue-art{aspect-ratio:2;min-height:0;border-radius:6px}
+.course-manager-row strong{font-size:14px;line-height:1.35}
+.course-manager-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:7px}
+.course-manager-actions .lms-action{font-size:12px;padding:7px 10px}
+.course-manager-state{background:#edf0f3;border-radius:5px;padding:5px 8px;font-size:11px;font-weight:700;color:#566477}
+.course-manager-state.shown{background:#e4f4eb;color:#206140}
+@media(max-width:650px){.course-manager-row{grid-template-columns:75px minmax(0,1fr)}.course-manager-actions{grid-column:1/-1;justify-content:flex-start}}

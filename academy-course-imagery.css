@@ -1,0 +1,8 @@
+/* Original illustrative course photography and authorised supplier logo. */
+.catalogue-art[data-art="dust"]{background-image:url("assets/course-covers/dust.webp")}
+.catalogue-art[data-art="professional"]{background-image:url("assets/course-covers/professional.webp")}
+.catalogue-art[data-art="technical"]{background-image:url("assets/course-covers/technical.webp")}
+.catalogue-art[data-art="firstaid"]{background-image:url("assets/course-covers/firstaid.webp")}
+.catalogue-provider.protrainings-logo{display:inline-block;width:107px;height:35px;background:url("assets/course-covers/protrainings.webp") left center/contain no-repeat;color:transparent;font-size:0;flex:none}
+
+.catalogue-art[data-art="aed"]{background-image:url("assets/course-covers/aed.webp")}

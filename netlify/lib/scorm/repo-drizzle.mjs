@@ -30,6 +30,12 @@ export function drizzleRepo() {
     async getPackage(id) { return first(await db.select().from(scormPackageRecords).where(eq(scormPackageRecords.packageId, id))); },
     async upsertPackage(rec) {
       const { package_id, ...rest } = rec;
+      // Update existing rows directly; PostgreSQL validates required INSERT columns before ON CONFLICT.
+      if (rest.owner_id === undefined) {
+        const updated = first(await db.update(scormPackageRecords).set({ ...inp(rest), updatedAt: new Date() }).where(eq(scormPackageRecords.packageId, package_id)).returning());
+        if (!updated) throw new Error('Cannot update a missing staged package.');
+        return updated;
+      }
       return first(await db.insert(scormPackageRecords).values(inp(rec)).onConflictDoUpdate({ target: scormPackageRecords.packageId, set: { ...inp(rest), updatedAt: new Date() } }).returning());
     },
     async packagesBySha(sha) { return (await db.select().from(scormPackageRecords).where(eq(scormPackageRecords.sha256, sha))).map(out); },
@@ -43,3 +49,4 @@ export function drizzleRepo() {
     async closeOpenAttempts(owner_id, package_id) { await db.update(scormPilotAttempts).set({ closed: true, updatedAt: new Date() }).where(and(eq(scormPilotAttempts.ownerId, owner_id), eq(scormPilotAttempts.packageId, package_id), eq(scormPilotAttempts.closed, false))); }
   };
 }
+
