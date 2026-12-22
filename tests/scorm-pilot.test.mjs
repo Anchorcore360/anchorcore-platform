@@ -5,6 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
+import { previewPair, guardPreviewSandbox } from '../netlify/lib/scorm/preview-sandbox.mjs';
 import { normaliseOrigin, allowedOriginsFor } from '../netlify/lib/scorm/origins.mjs';
 import { classifyDependencies } from '../netlify/lib/scorm/dependencies.mjs';
 import { scorm12Runtime, validateSnapshot, finaliseAttempt, addTimespan, buildShim } from '../netlify/lib/scorm/runtime12.mjs';
@@ -368,6 +369,36 @@ test('CSP reports record origins only, de-duplicated and capped', async () => {
 
 // ---------------------------------------------------------------- governance
 
+test('sample pilot approval is explicit and does not mark data or licence reviewed', async () => {
+  const h = harness();
+  await setupPackage(h, syntheticRemoteWrapperFiles());
+  const sup = (await h.call('POST', '/api/scorm/manage/supplier/create', { name: 'Sample Supplier' })).data;
+  assert.equal((await h.call('POST', '/api/scorm/manage/package/link-supplier', { package: PKG, supplier_id: sup.id })).status, 200);
+  assert.deepEqual((await h.call('POST', '/api/scorm/pilot/session', { package: PKG })).data.allowed_origins, []);
+  const change = { supplier_id: sup.id, status: 'sample_pilot', confirm: 'APPROVE SAMPLE', confirm_sample_only: true, sample_evidence: 'Supplier supplied course for synthetic LMS testing.' };
+  assert.equal((await h.call('POST', '/api/scorm/manage/supplier/status', { ...change, confirm_sample_only: false })).status, 400);
+  const res = await h.call('POST', '/api/scorm/manage/supplier/status', change);
+  assert.equal(res.data.status, 'sample_pilot');
+  assert.equal(res.data.data_sharing_reviewed, false);
+  assert.equal(res.data.licensing_confirmed, false);
+  const origin = { supplier_id: sup.id, origin: MOCK_SUPPLIER_ORIGIN, justification: 'Supplier sample origin observed blocked at runtime.' };
+  assert.equal((await h.call('POST', '/api/scorm/manage/supplier/add-origin', { ...origin, confirm_exact: true })).status, 400);
+  assert.equal((await h.call('POST', '/api/scorm/manage/supplier/add-origin', { ...origin, confirm_sample_exact: true })).data.status, 'sample_approved');
+  const session = (await h.call('POST', '/api/scorm/pilot/session', { package: PKG })).data;
+  assert.deepEqual(session.allowed_origins, [MOCK_SUPPLIER_ORIGIN]);
+  const csp = (await h.call('GET', contentPath(session.launch_url), null, { token: null })).headers.get('content-security-policy');
+  assert.match(csp, /frame-src \S+ https:\/\/player\.mock-supplier\.co\.uk;/);
+  assert.doesNotMatch(csp, /allow-same-origin/);
+  const origins = await h.repo.listOrigins(sup.id);
+  assert.deepEqual(allowedOriginsFor({ supplier: res.data, origins }), [MOCK_SUPPLIER_ORIGIN]);
+  assert.deepEqual(allowedOriginsFor({ supplier: { ...res.data, status: 'approved' }, origins }), []);
+  assert.deepEqual(allowedOriginsFor({ supplier: { ...res.data, status: 'suspended' }, origins }), []);
+  assert.equal((await h.call('POST', '/api/scorm/manage/supplier/status', { supplier_id: sup.id, status: 'approved', confirm: 'APPROVE' })).status, 409);
+  await h.call('POST', '/api/scorm/manage/supplier/update', { supplier_id: sup.id, data_sharing_reviewed: true });
+  assert.equal((await h.call('POST', '/api/scorm/manage/supplier/status', { supplier_id: sup.id, status: 'approved', confirm: 'APPROVE' })).data.status, 'approved');
+  assert.deepEqual((await h.call('POST', '/api/scorm/pilot/session', { package: PKG })).data.allowed_origins, [], 'sample permission is not promoted');
+});
+
 test('supplier approval is admin-gated, explicit and never derived from scanned hosts', async () => {
   const h = harness();
   await setupPackage(h, syntheticRemoteWrapperFiles());
@@ -429,7 +460,6 @@ test('package management: rename, archive, duplicates by hash; publishing and de
   assert.equal((await h.call('POST', '/api/scorm/manage/package/rename', { package: PKG, display_name: 'Dust Awareness — pilot copy' })).data.display_name, 'Dust Awareness — pilot copy');
   assert.equal((await h.call('POST', '/api/scorm/manage/package/rename', { package: PKG, display_name: ' ' })).status, 400);
   assert.equal((await h.call('POST', '/api/scorm/manage/package/rename', { package: PKG, display_name: 'Hijack' }, { token: 't2' })).status, 403);
-  assert.equal((await h.call('POST', '/api/scorm/manage/package/archive', { package: PKG2, archived: true, old_validation_only: true })).status, 409, 'validated package protected from old-validation archive');
   assert.equal((await h.call('POST', '/api/scorm/manage/package/archive', { package: PKG2, archived: true })).data.archived, true);
   assert.equal((await h.call('POST', '/api/scorm/pilot/session', { package: PKG2 })).status, 409, 'archived packages cannot be piloted');
   assert.equal((await h.call('GET', '/api/scorm/manage/packages')).data.packages.find(p => p.package === PKG).duplicates.find(d => d.mine).archived, true);
@@ -453,6 +483,29 @@ test('package management: rename, archive, duplicates by hash; publishing and de
   assert.ok(h.zips[`${USER}/${PKG2}.zip`], 'ZIP still present');
   assert.ok(await h.store.get(`${USER}/${PKG2}`, { type: 'json' }), 'validation record still present');
   assert.ok(h.sb.calls.every(c => c[0] === 'download' || c[0] === 'list'), 'no Supabase writes or deletes');
+});
+
+test('old validation archive and restore retains the ZIP and protects validated or running packages', async () => {
+  const h = harness();
+  const zip = await setupPackage(h);
+  h.zips[`${USER}/${PKG2}.zip`] = zip;
+  const url = '/api/scorm/manage/package/archive';
+  const listing = async () => (await h.call('GET', '/api/scorm/manage/packages')).data.packages;
+  const archive = p => h.call('POST', url, { package:p, archived:true, old_validation_only:true });
+  assert.equal((await listing()).find(p=>p.package===PKG2).validation_status, 'unknown');
+  assert.equal((await archive(PKG)).status,409);
+  assert.equal((await h.call('POST',url,{package:PKG2,archived:true,old_validation_only:true},{token:'t2'})).status,403);
+  assert.equal((await archive(PKG2)).data.archived,true);
+  assert.equal((await listing()).find(p=>p.package===PKG2).archived,true);
+  assert.equal((await h.call('POST',url,{package:PKG2,archived:false})).data.archived,false);
+  assert.equal((await listing()).find(p=>p.package===PKG2).archived,false);
+  await h.store.setJSON(`${USER}/${PKG2}`,{status:'validating',started_at:new Date().toISOString()});
+  assert.equal((await archive(PKG2)).status,409);
+  await h.store.setJSON(`${USER}/${PKG2}`,{status:'validating',started_at:new Date(Date.now()-180000).toISOString()});
+  assert.equal((await archive(PKG2)).data.archived,true);
+  assert.equal((await listing()).find(p=>p.package===PKG).archived,false);
+  assert.equal(h.zips[`${USER}/${PKG2}.zip`],zip);
+  assert.ok(h.sb.calls.every(c=>['list','download'].includes(c[0])));
 });
 
 test('package changed after validation cannot be piloted until re-validated', async () => {
@@ -482,7 +535,7 @@ test('separate-origin mode serves content only on the sandbox host and allows sa
 });
 
 test('regression: SCORM pages parse and keep the existing preview, upload and validation routes', () => {
-  for (const f of ['scorm-review.html', 'scorm-pilot.html', 'scorm-manage.html', 'scorm-suppliers.html', 'scorm-upload.html', 'scorm-preview.html']) {
+  for (const f of ['learning-matrix-pilot.html', 'scorm-review.html', 'scorm-pilot.html', 'scorm-manage.html', 'scorm-suppliers.html', 'scorm-upload.html', 'scorm-preview.html']) {
     const html = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
     for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) assert.doesNotThrow(() => new Function(m[1]), f);
   }
@@ -496,3 +549,132 @@ test('regression: SCORM pages parse and keep the existing preview, upload and va
   assert.match(pilot, /PILOT PLAYBACK/);
 });
 
+test('preview sandbox uses only the verified Git preview deploy pair', () => {
+  const id='a'.repeat(24), app='https://deploy-preview-25--rrtalearningplatform.netlify.app', sandbox='https://'+id+'--rrtalearningplatform.netlify.app';
+  const env={CONTEXT:'deploy-preview',HEAD:'fix/scorm-sample-only-pilot-20261218',SITE_NAME:'rrtalearningplatform',REVIEW_ID:'25',DEPLOY_ID:id,DEPLOY_PRIME_URL:app,DEPLOY_URL:sandbox};
+  assert.deepEqual(previewPair(env),{appOrigin:app,sandboxOrigin:sandbox});
+  assert.equal(previewPair({...env,CONTEXT:'production'}),null);
+  assert.equal(previewPair({...env,HEAD:'other'}),null);
+  assert.throws(()=>previewPair({...env,DEPLOY_URL:app}),/refusing/i);
+});
+test('content guard denies login, privileged APIs and default function URLs; preserves exact content policy', async () => {
+  const pair={appOrigin:APP,sandboxOrigin:'https://sandbox.rrta-test.co.uk'};
+  let calls=0;
+  const ctx={next:async req=>{calls++;assert.equal(req.headers.get('cookie'),null);assert.equal(req.headers.get('authorization'),null);return new Response('test',{headers:{'Content-Security-Policy':"sandbox allow-scripts allow-forms allow-same-origin; default-src 'none'",'set-cookie':'test=1'}})}};
+  for(const path of ['/','/portal.html','/scorm-pilot.html','/api/scorm/manage/suppliers','/api/scorm/pilot/session','/.netlify/functions/scorm-pilot','/api/scorm/pilot/content/fake/index.html']){
+    const r=await guardPreviewSandbox(new Request(pair.sandboxOrigin+path),ctx,pair);assert.equal(r.status,404);assert.equal(r.headers.get('x-rrta-sandbox-guard'),'rrta-content-only-v1');
+  }
+  assert.equal(calls,0);
+  const path='/api/scorm/pilot/content/'+'T'.repeat(43)+'/index.html';
+  const r=await guardPreviewSandbox(new Request(pair.sandboxOrigin+path,{method:'HEAD',headers:{cookie:'rrta=secret',authorization:'Bearer dummy'}}),ctx,pair);
+  assert.equal(r.status,200);assert.equal(r.headers.get('set-cookie'),null);
+  assert.match(r.headers.get('content-security-policy'),/allow-same-origin/);
+  assert.equal(r.headers.get('access-control-allow-origin'),APP);
+  assert.equal(await guardPreviewSandbox(new Request(APP+'/portal.html'),ctx,pair),undefined);
+});
+test('preview routing refuses Academy APIs on content host and content URLs on Academy host', async()=>{
+  const previewSandbox={appOrigin:APP,sandboxOrigin:'https://sandbox.rrta-test.co.uk'};
+  const h=harness({previewSandbox});await setupPackage(h);
+  const res=await h.call('POST','/api/scorm/pilot/session',{package:PKG});
+  assert.equal(res.status,200);const s=res.data;
+  assert.equal(s.require_preview_guard,true);assert.equal(s.sandbox_mode,'separate-origin');
+  assert.equal((await h.call('POST','/api/scorm/pilot/session',{package:PKG},{origin:previewSandbox.sandboxOrigin})).status,404);
+  assert.equal((await h.call('GET',contentPath(s.launch_url),null,{token:null})).status,404);
+  const head=await h.call('HEAD',contentPath(s.launch_url),null,{token:null,origin:previewSandbox.sandboxOrigin});
+  assert.equal(head.status,200);assert.equal(head.headers.get('content-security-policy'),s.expected_launch_csp);
+});
+
+
+test('staged integration mapping verifies distinct catalogue IDs and never publishes or writes learner data', async () => {
+  const h = harness();
+  await setupPackage(h);
+  const onlineId = '12345678-1234-4234-8234-123456789012';
+  h.sb.integrationTarget = async (kind, id) => kind === 'online' && id === onlineId ? { id, title: 'Example course', provider: 'Example supplier' } : kind === 'accreditation' && id === '42' ? { id, description: 'Example accreditation' } : null;
+  const supplier = (await h.call('POST', '/api/scorm/manage/supplier/create', { name: 'Example supplier' })).data;
+  const request = { package: PKG, title: 'Example course', online_course_id: onlineId, accreditation_catalog_id: '42' };
+  const route = '/api/scorm/manage/package/integration-draft';
+  assert.equal((await h.call('POST', route, request)).status, 409, 'link supplier before drafting');
+  await h.call('POST', '/api/scorm/manage/package/link-supplier', { package: PKG, supplier_id: supplier.id });
+  assert.equal((await h.call('POST', route, {...request, online_course_id:'42'})).status, 400);
+  assert.equal((await h.call('POST', route, {...request, accreditation_catalog_id:onlineId})).status, 400);
+  assert.equal((await h.call('POST', route, {...request, accreditation_catalog_id:'99'})).status, 400);
+  assert.equal((await h.call('POST', route, request, {token:'t2'})).status, 403);
+  const saved = await h.call('POST', route, request);
+  assert.equal(saved.status, 200);
+  assert.equal(saved.data.draft.state, 'draft');
+  assert.equal(saved.data.draft.online_course_id, onlineId);
+  assert.equal(saved.data.draft.accreditation_catalog_id, '42');
+  assert.equal(saved.data.publishing_enabled, false);
+  const listed = (await h.call('GET','/api/scorm/manage/packages')).data.packages.find(p=>p.package===PKG);
+  assert.equal(listed.integration_draft.accreditation_catalog_id,'42');
+  assert.equal((await h.call('POST','/api/scorm/manage/package/publish',{package:PKG})).status,423);
+  await h.call('POST','/api/scorm/manage/package/link-supplier',{package:PKG,supplier_id:null});
+  assert.equal((await h.call('GET','/api/scorm/manage/packages')).data.packages.find(p=>p.package===PKG).integration_draft,null);
+});
+
+test('supplier mixed-version completion trace accepts valid SCORM 1.2 result and saves it independently of invalid extension fields', async () => {
+  const h = harness();
+  await setupPackage(h);
+  const s = (await h.call('POST','/api/scorm/pilot/session',{package:PKG})).data;
+  const emitted = [];
+  const api = scorm12Runtime({}, m=>emitted.push(m));
+  api.LMSInitialize('');
+  api.LMSSetValue('cmi.core.lesson_status','incomplete');
+  const supplier = [
+    ['cmi.objectives.0.score.raw',91],['cmi.objectives.0.success_status','passed'],
+    ['cmi.objectives.0.completion_status','completed'],['cmi.completion_status','completed'],
+    ['cmi.success_status','passed'],['cmi.credit','credit'],['cmi.score.raw','91'],
+    ['cmi.core.lesson_status','passed'],['cmi.core.score.raw',91],
+    ['cmi.core.credit','example-certificate-number']
+  ];
+  for(const [key,value] of supplier)api.LMSSetValue(key,value);
+  api.LMSCommit('');
+  const send = message=>h.call('POST','/api/scorm/pilot/commit',{token:s.token,message});
+  assert.equal((await send(emitted[0])).status,200);
+  const saved=await send(emitted[1]);
+  assert.equal(saved.status,200);
+  assert.equal(saved.data.attempt.lesson_status,'passed');
+  assert.equal(saved.data.attempt.score_raw,'91');
+  const duplicate=await send(emitted[1]);
+  assert.equal(duplicate.data.duplicate,true);
+  assert.equal(duplicate.data.attempt.commit_count,1);
+  assert.equal(duplicate.data.attempt.score_raw,'91');
+  const overview=await h.call('GET','/api/scorm/pilot/attempts?package='+PKG);
+  assert.equal(overview.data.attempts[0].score_raw,'91');
+  assert.equal(overview.data.attempts[0].official,false);
+});
+
+test('supplier downloads are offered only to an isolated synthetic pilot with the exact approved ProTrainings origin', async () => {
+  const sandbox='https://sandbox.rrta-test.co.uk', supplierOrigin='https://www.protrainings.uk';
+  const h=harness({sandboxOriginEnv:sandbox});
+  await setupPackage(h);
+  const supplier=(await h.call('POST','/api/scorm/manage/supplier/create',{name:'ProTrainings sample'})).data;
+  await h.call('POST','/api/scorm/manage/package/link-supplier',{package:PKG,supplier_id:supplier.id});
+  const start=async()=> (await h.call('POST','/api/scorm/pilot/session',{package:PKG})).data;
+  assert.equal((await start()).downloads_available,false);
+  await h.call('POST','/api/scorm/manage/supplier/status',{supplier_id:supplier.id,status:'sample_pilot',confirm:'APPROVE SAMPLE',confirm_sample_only:true,sample_evidence:'Supplier provided test samples for RRTA LMS evaluation.'});
+  assert.equal((await start()).downloads_available,false);
+  const added=await h.call('POST','/api/scorm/manage/supplier/add-origin',{supplier_id:supplier.id,origin:supplierOrigin,justification:'Exact sample supplier origin observed at runtime.',confirm_sample_exact:true});
+  assert.equal(added.status,200);
+  const session=await start();
+  assert.equal(session.downloads_available,true);
+  assert.equal(session.learner.synthetic,true);
+  assert.equal(session.official,false);
+  assert.equal(session.iframe_sandbox,'allow-scripts allow-forms allow-same-origin','outer iframe remains default deny until opt-in');
+  const content=await h.call('GET',contentPath(session.launch_url),null,{token:null,origin:sandbox});
+  assert.equal(content.headers.get('content-security-policy'),session.expected_launch_csp);
+  assert.match(session.expected_launch_csp,/^sandbox allow-scripts allow-forms allow-same-origin allow-downloads;/);
+  assert.doesNotMatch(session.expected_launch_csp,/allow-popups|allow-top-navigation|allow-modals/);
+  assert.match(session.expected_launch_csp,/object-src 'none'/);
+  assert.doesNotMatch(buildCsp({contentOrigin:APP,token:'test',appOrigin:APP,allowed:[supplierOrigin],separateOrigin:false}),/allow-downloads/);
+  assert.doesNotMatch(buildCsp({contentOrigin:sandbox,token:'test',appOrigin:APP,allowed:['https://unrelated.co.uk'],separateOrigin:true}),/allow-downloads/);
+  const extra=await h.call('POST','/api/scorm/manage/supplier/add-origin',{supplier_id:supplier.id,origin:'https://other-supplier.co.uk',justification:'Another approved origin for testing denial.',confirm_sample_exact:true});
+  assert.equal(extra.status,200);
+  assert.equal((await start()).downloads_available,false);
+  await h.call('POST','/api/scorm/manage/supplier/revoke-origin',{origin_id:extra.data.id});
+  await h.call('POST','/api/scorm/manage/supplier/revoke-origin',{origin_id:added.data.id});
+  assert.equal((await start()).downloads_available,false);
+  const player=fs.readFileSync(new URL('../scorm-pilot.html',import.meta.url),'utf8');
+  assert.match(player,/downloadOptIn=false/);
+  assert.match(player,/permitDownloads\?' allow-downloads':''/);
+});

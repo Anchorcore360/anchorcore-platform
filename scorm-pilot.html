@@ -31,12 +31,20 @@ table{width:100%;border-collapse:collapse;font-size:12px}td,th{border-bottom:1px
   <aside aria-label="Pilot session details">
     <h2>Package</h2><div id="title" style="font-weight:700"></div>
     <h2>Synthetic learner</h2><dl><dt>ID</dt><dd id="lid"></dd><dt>Name</dt><dd id="lname"></dd></dl>
-    <h2>Isolation</h2><dl><dt>Sandbox</dt><dd id="mode"></dd><dt>Remote origins</dt><dd id="origins"></dd><dt>Session ends</dt><dd id="expires"></dd></dl>
-    <h2>Live SCORM state</h2><dl><dt>Bridge</dt><dd id="bridge">waiting for content</dd><dt>Rejected messages</dt><dd id="rejected">0</dd><dt>Status</dt><dd id="lstatus">—</dd><dt>Score</dt><dd id="score">—</dd><dt>Bookmark</dt><dd id="loc">—</dd><dt>Suspend data</dt><dd id="susp">—</dd><dt>Exit</dt><dd id="exit">—</dd><dt>Commits</dt><dd id="commits">0</dd><dt>Last save</dt><dd id="saved">—</dd></dl>
+    <h2>Isolation</h2><dl><dt>Sandbox</dt><dd id="mode"></dd><dt>Remote origins</dt><dd id="origins"></dd><dt>Downloads</dt><dd id="downloadState">Blocked</dd><dt>Session ends</dt><dd id="expires"></dd></dl>
+    <h2>Live SCORM state</h2><dl><dt>Bridge</dt><dd id="bridge">waiting for content</dd><dt>Rejected messages</dt><dd id="rejected">0</dd><dt>Status</dt><dd id="lstatus">—</dd><dt>Score</dt><dd id="score">—</dd><dt>Bookmark</dt><dd id="loc">—</dd><dt>Suspend data</dt><dd id="susp">—</dd><dt>Exit</dt><dd id="exit">—</dd><dt>Saved commits</dt><dd id="commits">0</dd><dt>Record updated</dt><dd id="saved">—</dd></dl>
     <h2>Blocked at runtime</h2><p class="note">Requests the package tried to make that the CSP blocked. These are the package's actual network dependencies; approve them only after verifying with the supplier.</p><ul id="blocked" class="blocked"><li data-none>None so far</li></ul>
     <h2>Actions</h2>
-    <div class="row"><button id="relaunch" class="secondary" type="button">Relaunch (resume)</button><button id="reset" class="secondary" type="button">Reset pilot attempts</button></div>
+    <div class="row"><button id="enableDownloads" class="secondary" type="button" hidden>Enable supplier downloads (relaunch)</button><button id="refreshSaved" class="secondary" type="button">Refresh saved result</button><button id="relaunch" class="secondary" type="button">Relaunch (resume)</button><button id="reset" class="secondary" type="button">Reset pilot attempts</button></div>
     <h2>Pilot attempts</h2><table><thead><tr><th>#</th><th>Status</th><th>Score</th><th>Time</th><th>State</th></tr></thead><tbody id="attempts"></tbody></table>
+    <h2>Test certificate filing</h2>
+    <p class="note">Select the exact test attempt that produced the configured supplier certificate, or attach its original downloaded wallmount PDF. The test matrix preview is not an official record and does not verify supplier identity or completion.</p>
+    <label for="evidenceAttempt">Pilot attempt</label><select id="evidenceAttempt" style="width:100%;margin:6px 0"></select>
+    <label for="evidenceFile">Supplier PDF (maximum 2 MB)</label><input id="evidenceFile" type="file" accept="application/pdf,.pdf" style="width:100%;margin:6px 0">
+    <label><input id="evidenceConfirm" type="checkbox"> This PDF is for the synthetic learner only.</label>
+    <div class="row"><button id="retrieveSample" type="button" hidden>Retrieve configured test PDF</button><button id="attachEvidence" type="button">Read and file test PDF</button><button id="viewEvidence" class="secondary" type="button">Refresh test record</button></div>
+    <p role="status" id="evidenceStatus"></p>
+    <div id="evidencePreview" class="note" hidden><strong>Pilot matrix preview</strong><dl id="evidenceFields"></dl><div class="row"><button id="getEvidence" class="secondary" type="button">Download stored PDF</button></div></div>
   </aside>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -48,30 +56,38 @@ var db=supabase.createClient('https://qgbpotjqggeodxqcwkgj.supabase.co','sb_publ
 var $=function(id){return document.getElementById(id)};
 var statusEl=$('status'),frame=$('player');
 var pkg=(new URLSearchParams(location.search).get('package')||'').toLowerCase();
-var session=null,bridge=null,commits=0,blocked={};
+var demoAttempt=new URLSearchParams(location.search).get('demo_attempt');
+if(demoAttempt){$('reset').hidden=true;var back=document.querySelector('header a');if(back){back.href='learning-matrix-pilot.html';back.textContent='← Pilot Learning Matrix'}}
+var session=null,bridge=null,blocked={},downloadOptIn=false;
 var SANDBOX={'opaque-origin':'allow-scripts allow-forms','separate-origin':'allow-scripts allow-forms allow-same-origin'};
 function set(id,t){$(id).textContent=t==null||t===''?'—':String(t)}
 async function token(){var s=(await db.auth.getSession()).data.session;if(!s||!s.access_token)throw Error('Your session has expired. Sign in again.');return s.access_token}
 async function api(method,route,body,keepalive){var r=await fetch(route,{method:method,keepalive:!!keepalive,headers:Object.assign({Authorization:'Bearer '+await token()},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined});var d=await r.json().catch(function(){return{error:'Unreadable response.'}});if(!r.ok)throw Object.assign(Error(d.error||('HTTP '+r.status)),{status:r.status,data:d});return d}
 function showBlocked(o,dir){var k=o+' ('+dir+')';if(blocked[k])return;blocked[k]=1;var ul=$('blocked');if(ul.firstChild&&ul.firstChild.dataset.none!==undefined)ul.textContent='';var li=document.createElement('li');li.textContent=k;ul.appendChild(li)}
-function applyAttempt(a){if(!a)return;set('lstatus',a.lesson_status);set('score',a.score_raw);set('loc',a.lesson_location);set('susp',a.has_suspend_data?a.suspend_data_bytes+' characters':'');set('exit',a.exit_mode)}
-async function loadAttempts(){try{var d=await api('GET','/api/scorm/pilot/attempts?package='+encodeURIComponent(pkg)+(session?'&token='+encodeURIComponent(session.token):''));var tb=$('attempts');tb.textContent='';(d.attempts||[]).forEach(function(a){var tr=document.createElement('tr');[a.attempt_no,a.lesson_status,a.score_raw||'—',a.total_time,a.closed?'finished':'open'].forEach(function(v){var td=document.createElement('td');td.textContent=String(v);tr.appendChild(td)});tb.appendChild(tr)});((d.session&&d.session.reports)||[]).forEach(function(r){showBlocked(r.origin,r.directive)})}catch(e){}}
+function applyAttempt(a){if(!a)return;set('commits',a.commit_count||0);set('saved',a.commit_count&&a.updated_at?new Date(a.updated_at).toLocaleTimeString():'');set('lstatus',a.lesson_status);set('score',a.score_raw);set('loc',a.lesson_location);set('susp',a.has_suspend_data?a.suspend_data_bytes+' characters':'');set('exit',a.exit_mode)}
+async function loadAttempts(){try{var d=await api('GET','/api/scorm/pilot/attempts?package='+encodeURIComponent(pkg)+(session?'&token='+encodeURIComponent(session.token):''));d.attempts=(d.attempts||[]).filter(function(a){return demoAttempt?String(a.id)===demoAttempt:!/^PILOT-D0[123][A-F0-9]{20}$/.test(a.synthetic_learner_id)});var current=session&&(d.attempts||[]).find(function(a){return a.id===session.attempt.id});if(current)applyAttempt(current);var select=$('evidenceAttempt'), chosen=select.value;select.textContent='';(d.attempts||[]).forEach(function(a){var o=document.createElement('option');o.value=a.id;o.textContent='Attempt '+a.attempt_no+' · '+a.synthetic_learner_id+' · '+a.lesson_status;select.appendChild(o)});if(Array.from(select.options).some(function(o){return o.value===chosen}))select.value=chosen;else if(current)select.value=current.id;var tb=$('attempts');tb.textContent='';(d.attempts||[]).forEach(function(a){var tr=document.createElement('tr');[a.attempt_no,a.lesson_status,a.score_raw||'—',a.total_time,a.closed?'finished':'open'].forEach(function(v){var td=document.createElement('td');td.textContent=String(v);tr.appendChild(td)});tb.appendChild(tr)});((d.session&&d.session.reports)||[]).forEach(function(r){showBlocked(r.origin,r.directive)});return true}catch(e){return false}}
 async function onMessage(msg){
   if(msg.type==='csp'){showBlocked(msg.blocked||'unknown',msg.directive||'');}
   if(msg.type==='initialize')set('bridge','connected · LMSInitialize called');
   var r=await api('POST','/api/scorm/pilot/commit',{token:session.token,message:msg},true);
-  if(msg.type==='commit'||msg.type==='finish'){commits++;set('commits',commits);set('saved',new Date().toLocaleTimeString());applyAttempt(r.attempt)}
-  if(msg.type==='finish'){set('bridge','finished (LMSFinish)');loadAttempts()}
+  if(msg.type==='commit'||msg.type==='finish'){applyAttempt(r.attempt);if(!r.attempt)loadAttempts()}
+  if(msg.type==='finish'){set('bridge','finished (LMSFinish)');loadAttempts().then(refreshEvidence)}
   return r;
 }
 // Fail closed if the content does not arrive with the exact policy the server set. Some hosts
 // (Netlify Agent Runner previews) replace response CSP headers with their own, which both
 // blocks framing and strips the sandbox/default-deny policy, so the pilot must not start there.
 async function verifyIsolation(s){
-  if(s.sandbox_mode!=='opaque-origin')return; // a separate sandbox host is cross-origin; its headers are not readable here
+  if(s.sandbox_mode==='separate-origin'&&!s.require_preview_guard)return; // custom host requires separate configuration and testing
+  if(s.require_preview_guard){
+    if(s.sandbox_mode!=='separate-origin'||new URL(s.content_origin).origin===location.origin)throw Error('Expected a separate content-only preview host.');
+    var probe=await fetch(new URL('/portal.html',s.content_origin),{method:'HEAD',cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
+    if(probe.status!==404||probe.headers.get('x-rrta-sandbox-guard')!=='rrta-content-only-v1')throw Error('The isolated host does not block Academy access. Pilot not started.');
+  }
   if(typeof s.expected_launch_csp!=='string'||s.expected_launch_csp.indexOf('sandbox ')!==0)throw Error('The server did not supply the expected content policy; refusing to launch.');
-  var r=await fetch(s.launch_url,{method:'HEAD',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+  var r=await fetch(s.launch_url,{method:'HEAD',cache:'no-store',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer'});
   var got=r.headers.get('content-security-policy')||'';
+  if(s.require_preview_guard&&r.headers.get('x-rrta-sandbox-guard')!=='rrta-content-only-v1')throw Error('The content-only host guard is not active. Pilot not started.');
   document.body.setAttribute('data-isolation-check',r.ok&&got===s.expected_launch_csp?'ok':'failed');
   if(!r.ok)throw Error('Pilot content could not be checked (HTTP '+r.status+'); refusing to launch.');
   if(got!==s.expected_launch_csp)throw Error('Pilot not started: this host replaced the pilot content security policy (received "'+got.slice(0,160)+'"). The browser would block the player frame and the sandbox and default-deny rules would not apply. Netlify Agent Runner previews (agent-…--'+location.host.split('--').pop()+' and their deploy permalinks) add this header to every response and it cannot be overridden. Open the pilot on the Git-built Deploy Preview for the pull request (deploy-preview-<number>--'+location.host.split('--').pop()+') or another host that serves the application headers unchanged.');
@@ -82,24 +98,36 @@ function startFrame(s){
   var u=new URL(s.launch_url);if(u.origin!==s.content_origin||u.pathname.indexOf('/api/scorm/pilot/content/')!==0)throw Error('Unexpected launch URL; refusing to launch.');
   if(s.sandbox_mode==='opaque-origin'&&s.expected_message_origin!=='null')throw Error('Unexpected bridge origin.');
   if(bridge)bridge.destroy();
-  frame.setAttribute('sandbox',SANDBOX[s.sandbox_mode]);
+  var permitDownloads=downloadOptIn&&s.downloads_available===true&&s.sandbox_mode==='separate-origin'&&Array.isArray(s.allowed_origins)&&s.allowed_origins.length===1&&s.allowed_origins[0]==='https://www.protrainings.uk';
+  frame.setAttribute('sandbox',SANDBOX[s.sandbox_mode]+(permitDownloads?' allow-downloads':''));
+  set('downloadState',permitDownloads?'Enabled — synthetic test files only':'Blocked');
+  $('enableDownloads').hidden=!s.downloads_available||permitDownloads;
   bridge=RRTAScormBridge.createPilotBridge({frame:frame,nonce:s.nonce,expectedOrigin:s.expected_message_origin,onMessage:onMessage,onConnect:function(){set('bridge','connected')},onReject:function(){var n=bridge?bridge.stats().rejected:0;$('rejected').textContent=String(n);document.body.setAttribute('data-bridge-rejected',String(n))},onError:function(e){set('bridge','save failed: '+(e.message||e))}});
   frame.src=u.href;
 }
 async function launch(){
   statusEl.hidden=false;statusEl.textContent='Preparing isolated pilot session…';
-  session=await api('POST','/api/scorm/pilot/session',{package:pkg});
+  session=await api('POST','/api/scorm/pilot/session',{package:pkg,...(demoAttempt?{demo_attempt:Number(demoAttempt)}:{})});
   set('title',session.title);set('lid',session.learner.id);set('lname',session.learner.name);
   set('mode',session.sandbox_mode==='separate-origin'?'Separate origin ('+session.content_origin+')':'Opaque-origin sandbox (no access to RRTA storage or page)');
   set('origins',session.allowed_origins.length?session.allowed_origins.join(', '):'None (default deny)');
   set('expires',new Date(session.expires_at).toLocaleTimeString());
-  commits=0;set('commits',0);set('bridge','waiting for content');applyAttempt(session.attempt);
+  set('bridge','waiting for content');applyAttempt(session.attempt);
   await verifyIsolation(session);
   startFrame(session);
-  $('layout').hidden=false;statusEl.hidden=true;loadAttempts();
+  $('layout').hidden=false;statusEl.hidden=true;loadAttempts().then(refreshEvidence);
 }
+function evidenceRoute(file){return '/api/scorm/pilot/evidence'+(file?'/file':'')+'?package='+encodeURIComponent(pkg)+'&attempt='+encodeURIComponent($('evidenceAttempt').value)}
+function displayEvidence(d){var m=d.matrix_preview, box=$('evidencePreview'), fields=$('evidenceFields');box.hidden=!m;$('retrieveSample').hidden=!d.sample_download_available;fields.textContent='';if(!m)return;[['Synthetic learner',m.learner_id],['Course',m.course],['Matrix mapping',m.target||'Not mapped yet'],['Issued',m.issued],['Renewal',m.renewal],['Certificate number',m.certificate_number],['Source',d.evidence?.source==='configured_supplier_sample_download'?'Configured supplier test download':'Uploaded original PDF'],['Saved SCORM status',m.saved_status],['Saved score',m.saved_score],['Saved commits',m.saved_commits],['Result reconciliation',m.match_status==='saved_result_present'?'Saved result present; supplier identity unverified':'Awaiting saved SCORM result']].forEach(function(pair){var a=document.createElement('dt'),b=document.createElement('dd');a.textContent=pair[0];b.textContent=pair[1]??'—';fields.append(a,b)})}
+async function refreshEvidence(){var id=$('evidenceAttempt').value;$('evidencePreview').hidden=true;$('retrieveSample').hidden=true;if(!id)return;try{var d=await api('GET',evidenceRoute(false));if(id!==$('evidenceAttempt').value)return;displayEvidence(d);set('evidenceStatus',d.evidence?'Test PDF stored — not verified or official.':'No test certificate attached.')}catch(e){set('evidenceStatus',e.message)}}
+$('evidenceAttempt').onchange=refreshEvidence;$('viewEvidence').onclick=refreshEvidence;
+$('retrieveSample').onclick=async function(){var id=$('evidenceAttempt').value,b=$('retrieveSample');if(!id||!$('evidenceConfirm').checked){set('evidenceStatus','Select the exact test attempt and confirm synthetic-only use.');return}if(!confirm('Retrieve the configured sample PDF for the selected original synthetic attempt? This will not verify completion or create official records.'))return;b.disabled=true;set('evidenceStatus','Retrieving configured supplier sample PDF…');try{var r=await fetch(evidenceRoute(false),{method:'POST',headers:{Authorization:'Bearer '+await token(),'X-RRTA-Pilot-Only':'confirmed','X-RRTA-Retrieve-Sample':'confirmed'}});var d=await r.json();if(!r.ok)throw Error(d.error||'Sample download failed.');if(id===$('evidenceAttempt').value){displayEvidence(d);set('evidenceStatus','Test PDF retrieved and stored — not verified or official.');$('evidenceConfirm').checked=false}}catch(e){set('evidenceStatus',e.message)}finally{b.disabled=false}};
+$('attachEvidence').onclick=async function(){var file=$('evidenceFile').files[0],id=$('evidenceAttempt').value,b=$('attachEvidence');if(!id||!file||!$('evidenceConfirm').checked){set('evidenceStatus','Choose an attempt, a PDF and confirm synthetic-only use.');return}if(file.size>2097152){set('evidenceStatus','PDF exceeds 2 MB.');return}b.disabled=true;set('evidenceStatus','Reading and filing test PDF…');try{var r=await fetch(evidenceRoute(false),{method:'POST',headers:{Authorization:'Bearer '+await token(),'Content-Type':'application/pdf','X-RRTA-Pilot-Only':'confirmed'},body:file});var d=await r.json();if(!r.ok)throw Error(d.error||'Upload failed.');if(id===$('evidenceAttempt').value){displayEvidence(d);set('evidenceStatus','Test PDF stored — not verified or official.');$('evidenceFile').value='';$('evidenceConfirm').checked=false}}catch(e){set('evidenceStatus',e.message)}finally{b.disabled=false}};
+$('getEvidence').onclick=async function(){try{var r=await fetch(evidenceRoute(true),{headers:{Authorization:'Bearer '+await token()}});if(!r.ok)throw Error('Stored PDF unavailable.');var u=URL.createObjectURL(await r.blob()),a=document.createElement('a');a.href=u;a.download='pilot-certificate.pdf';a.click();setTimeout(function(){URL.revokeObjectURL(u)},1000)}catch(e){set('evidenceStatus',e.message)}};
+$('enableDownloads').onclick=async function(){if(!session||!session.downloads_available||!confirm('Relaunch this existing synthetic pilot with supplier downloads enabled. The browser may download files other than certificates; only retain the expected test certificate. This will not create an official RRTA record. Continue?'))return;downloadOptIn=true;try{await launch()}catch(e){downloadOptIn=false;statusEl.hidden=false;statusEl.textContent=e.message}};
+$('refreshSaved').onclick=async function(){var b=$('refreshSaved');b.disabled=true;try{b.textContent=await loadAttempts()?'Saved result refreshed':'Could not refresh — retry';await refreshEvidence()}finally{b.disabled=false;setTimeout(function(){b.textContent='Refresh saved result'},3000)}};
 $('relaunch').onclick=function(){launch().catch(function(e){statusEl.hidden=false;statusEl.textContent=e.message})};
-$('reset').onclick=async function(){if(!confirm('Close all open pilot attempts for this package? The next launch starts a fresh synthetic attempt. Pilot data only; nothing official is affected.'))return;try{if(bridge)bridge.destroy();frame.src='about:blank';await api('POST','/api/scorm/pilot/reset',{package:pkg});await launch()}catch(e){statusEl.hidden=false;statusEl.textContent=e.message}};
+$('reset').onclick=async function(){if(demoAttempt)return;if(!confirm('Close all open pilot attempts for this package? The next launch starts a fresh synthetic attempt. Pilot data only; nothing official is affected.'))return;try{if(bridge)bridge.destroy();downloadOptIn=false;frame.src='about:blank';await api('POST','/api/scorm/pilot/reset',{package:pkg});await launch()}catch(e){statusEl.hidden=false;statusEl.textContent=e.message}};
 $('full').onclick=async function(){try{if(document.fullscreenElement)await document.exitFullscreen();else await frame.requestFullscreen()}catch(e){}};
 (async function(){
   try{
@@ -112,3 +140,5 @@ $('full').onclick=async function(){try{if(document.fullscreenElement)await docum
 })();
 </script>
 </body></html>
+
+

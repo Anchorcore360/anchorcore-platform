@@ -6,7 +6,7 @@ import { pgTable, serial, text, timestamp, boolean, jsonb, integer, uuid, unique
 export const scormSuppliers = pgTable("scorm_suppliers", {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
-  status: text().notNull().default("pending"), // pending | approved | suspended
+  status: text().notNull().default("pending"), // pending | approved | sample_pilot | suspended
   dataSharingReviewed: boolean("data_sharing_reviewed").notNull().default(false),
   licensingConfirmed: boolean("licensing_confirmed").notNull().default(false),
   notes: text().notNull().default(""),
@@ -22,7 +22,7 @@ export const scormSupplierOrigins = pgTable("scorm_supplier_origins", {
   id: serial().primaryKey(),
   supplierId: uuid("supplier_id").notNull().references(() => scormSuppliers.id),
   origin: text().notNull(), // exact https origin
-  status: text().notNull().default("approved"), // approved | revoked
+  status: text().notNull().default("approved"), // approved | sample_approved | revoked
   justification: text().notNull().default(""),
   addedBy: text("added_by").notNull(),
   addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),

@@ -23,14 +23,15 @@ export function drizzleRepo() {
     async addOrigin(rec) {
       return first(await db.insert(scormSupplierOrigins).values(inp(rec)).onConflictDoUpdate({
         target: [scormSupplierOrigins.supplierId, scormSupplierOrigins.origin],
-        set: { status: 'approved', justification: rec.justification, addedBy: rec.added_by, addedAt: new Date(), revokedBy: null, revokedAt: null }
+        set: { status: rec.status || 'approved', justification: rec.justification, addedBy: rec.added_by, addedAt: new Date(), revokedBy: null, revokedAt: null }
       }).returning());
     },
     async revokeOrigin(id, by) { return first(await db.update(scormSupplierOrigins).set({ status: 'revoked', revokedBy: by, revokedAt: new Date() }).where(eq(scormSupplierOrigins.id, id)).returning()); },
     async getPackage(id) { return first(await db.select().from(scormPackageRecords).where(eq(scormPackageRecords.packageId, id))); },
     async upsertPackage(rec) {
       const { package_id, ...rest } = rec;
-      // Update existing rows directly; PostgreSQL validates required INSERT columns before ON CONFLICT.
+      // Updating a known package must not attempt an INSERT missing the required owner_id.
+      // PostgreSQL checks NOT NULL before resolving an ON CONFLICT update.
       if (rest.owner_id === undefined) {
         const updated = first(await db.update(scormPackageRecords).set({ ...inp(rest), updatedAt: new Date() }).where(eq(scormPackageRecords.packageId, package_id)).returning());
         if (!updated) throw new Error('Cannot update a missing staged package.');
@@ -49,4 +50,3 @@ export function drizzleRepo() {
     async closeOpenAttempts(owner_id, package_id) { await db.update(scormPilotAttempts).set({ closed: true, updatedAt: new Date() }).where(and(eq(scormPilotAttempts.ownerId, owner_id), eq(scormPilotAttempts.packageId, package_id), eq(scormPilotAttempts.closed, false))); }
   };
 }
-
