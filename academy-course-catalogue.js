@@ -15,7 +15,7 @@
     if(/customer service|conduct|communication|professional|wellbeing|mental health|teamwork/.test(t))return categories[4];
     return categories[7];
   }
-  function provider(value){const p=clean(value);if(/^pro\s*trainings(?:\.uk)?$/i.test(p))return 'ProTrainings';if(/^rrta(?: academy)?$|^rapid response(?: training academy)?$/i.test(p))return 'RRTA Academy';return p||'Not specified';}
+  function provider(value){const p=clean(value);if(/^pro[\s-]*trainings(?:\.uk)?$/i.test(p))return 'ProTrainings';if(/^rrta(?: academy)?$|^rapid response(?: training academy)?$/i.test(p))return 'RRTA Academy';return p||'Not specified';}
   function art(title,cat){if(/\baed\b|defibrillat/i.test(title))return 'aed';if(cat===categories[7])return 'unclassified';if(/silica|dust/i.test(title))return 'dust';if(cat===categories[2])return 'firstaid';if(cat===categories[0]||cat===categories[1])return 'technical';return 'professional';}
   function normalCourse(c){
     const title=clean(c.title)||'Untitled course',cat=category(title,c.category);
