@@ -25,7 +25,7 @@
   function normalPackage(p,copies){
     const title=clean(p.display_name)||clean(p.original_title)||'Untitled SCORM upload',cat=category(title);
     const validated=p.validation_status==='validated';
-    return {id:clean(p.package),kind:'staged',title,category:cat,provider:provider(p.supplier?.name||''),status:validated?'Private pilot':'Needs validation',description:validated?'Validated SCORM package, available for isolated administrator testing.':'Uploaded package awaiting successful validation.',minutes:null,art:art(title,cat),copies,raw:p};
+    return {id:clean(p.package),kind:'staged',title,category:cat,provider:provider(p.supplier?.name||(p.package===preferredCustomerServicePackage&&title.toLowerCase()===customerServiceTitle?'RRTA Academy':'')),status:validated?'Private pilot':'Needs validation',description:validated?'Validated SCORM package, available for isolated administrator testing.':'Uploaded package awaiting successful validation.',minutes:null,art:art(title,cat),copies,raw:p};
   }
   function build(courses,packages){
     const active=(packages||[]).filter(p=>!p.archived&&p.validation_status==='validated');

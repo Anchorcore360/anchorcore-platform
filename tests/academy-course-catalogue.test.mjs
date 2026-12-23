@@ -53,3 +53,10 @@ test('fibre demo is hidden by default, restore is reversible, and other courses 
  assert.equal(cat.assignable(native),true);assert.equal(cat.assignable(demo),false);
  assert.equal(cat.visibility(cat.build([{...demo,is_test:false}],[])[0]),true,'never blindly hides an active course by title');
 });
+
+test('selected internal Customer Service package uses RRTA branding without assigning other suppliers',()=>{
+ const p={...pkg,package:'06e40947-433d-4d87-bce1-d16bb0db2be7',display_name:'Customer Service & Professional Conduct',supplier:null,duplicates:[]};
+ assert.equal(cat.build([],[p])[0].provider,'RRTA Academy');
+ assert.equal(cat.build([],[{...p,package:'other'}])[0].provider,'Not specified');
+ assert.equal(cat.build([],[{...p,supplier:{name:'Pro-Trainings'}}])[0].provider,'ProTrainings');
+});

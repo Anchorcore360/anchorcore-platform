@@ -36,8 +36,9 @@ function showCatalogue(){
     const statusClass={'Active':'active','Private pilot':'pilot','Needs validation':'validation','Demo':'pilot'}[c.status]||'';
     art.append(el('span','catalogue-status '+statusClass,c.status));
     const body=el('div','catalogue-cardbody'),providerline=el('div','catalogue-providerline');
-    const brand=el('span','catalogue-provider '+(c.provider==='ProTrainings'?'protrainings-logo':c.provider==='RRTA Academy'?'rrta':''),c.provider);
-    if(c.provider==='ProTrainings'){brand.setAttribute('role','img');brand.setAttribute('aria-label','ProTrainings')}
+    const rrtaBranded=c.provider==='RRTA Academy'&&c.kind==='staged'&&c.id==='06e40947-433d-4d87-bce1-d16bb0db2be7';
+    const brand=el('span','catalogue-provider '+(c.provider==='ProTrainings'?'protrainings-logo':rrtaBranded?'rrta-logo':c.provider==='RRTA Academy'?'rrta':''),c.provider);
+    if(c.provider==='ProTrainings'||rrtaBranded){brand.setAttribute('role','img');brand.setAttribute('aria-label',c.provider)}
     providerline.append(brand,el('span','catalogue-category',c.category));
     const title=el('h3','',c.title), desc=el('p','catalogue-desc',c.description||'Online learning course.');
     const meta=el('div','catalogue-meta'),actions=el('div','catalogue-actions');
