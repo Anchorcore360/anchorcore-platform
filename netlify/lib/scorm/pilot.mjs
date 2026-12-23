@@ -160,7 +160,7 @@ export async function createPilotSession({ sb, store, contentStore, repo, user, 
   let allowed = [];
   if (record.supplier_id) {
     const supplier = await repo.getSupplier(record.supplier_id);
-    allowed = allowedOriginsFor({ supplier, origins: await repo.listOrigins(record.supplier_id) });
+    allowed = allowedOriginsFor({ supplier, origins: await repo.listOrigins(record.supplier_id) }).filter(o => o !== appOrigin && o !== sandboxOrigin);
   }
   const attempts = await repo.listAttempts(user.id, pkg);
   let attempt = attempts[0];

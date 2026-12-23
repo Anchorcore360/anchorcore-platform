@@ -1,6 +1,9 @@
 [build]
   publish = "."
 
+[context.production]
+  command = "node scripts/setup-scorm-production.mjs"
+
 # esbuild bundles the SCORM functions, which import the Drizzle schema in db/*.ts.
 [functions]
   node_bundler = "esbuild"

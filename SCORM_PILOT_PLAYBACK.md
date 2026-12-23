@@ -114,3 +114,6 @@ Pilot data is stored in Netlify Database tables `scorm_pilot_sessions` and `scor
   - a mock supplier that is denied until approved and then cannot reach the parent;
   - mobile layout;
   - the management pages.
+
+## Production synthetic pilot isolation
+Production Git builds generate a content-only origin from the deploy's unique Netlify permalink. The production app URL remains the normal RRTA hostname. The edge guard rejects login, assets and admin routes on the content origin; strips cookie and authorization headers on allowed capability requests; and removes response cookies. The pilot API enforces the respective origins; the browser checks the guard's 404 on the portal and the exact content CSP before framing. No employee identity, certificate filing, assignment, or publishing is enabled. A new production deploy gets a new isolated origin, so relaunch an open pilot after deployment. Test actual supplier playback and verify the guard before relying on this release for demonstrations. A permanent dedicated custom content host and official learning workflow remain separate release decisions.

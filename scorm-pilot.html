@@ -68,9 +68,15 @@ async function onMessage(msg){
 // (Netlify Agent Runner previews) replace response CSP headers with their own, which both
 // blocks framing and strips the sandbox/default-deny policy, so the pilot must not start there.
 async function verifyIsolation(s){
-  if(s.sandbox_mode!=='opaque-origin')return; // a separate sandbox host is cross-origin; its headers are not readable here
+  if(s.sandbox_mode==='separate-origin'&&!s.require_content_guard)return; // separately configured hosts retain existing behaviour
+  if(s.require_content_guard){
+    if(s.sandbox_mode!=='separate-origin'||new URL(s.content_origin).origin===location.origin)throw Error('Expected the separate content-only host. Pilot not started.');
+    var probe=await fetch(s.content_origin+'/portal.html',{method:'HEAD',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
+    if(probe.status!==404||probe.headers.get('x-rrta-sandbox-guard')!=='rrta-content-only-v1')throw Error('The isolated host does not block Academy access. Pilot not started.');
+  }
   if(typeof s.expected_launch_csp!=='string'||s.expected_launch_csp.indexOf('sandbox ')!==0)throw Error('The server did not supply the expected content policy; refusing to launch.');
-  var r=await fetch(s.launch_url,{method:'HEAD',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
+  var r=await fetch(s.launch_url,{method:'HEAD',cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error'});
+  if(s.require_content_guard&&r.headers.get('x-rrta-sandbox-guard')!=='rrta-content-only-v1')throw Error('The content-only host guard is not active. Pilot not started.');
   var got=r.headers.get('content-security-policy')||'';
   document.body.setAttribute('data-isolation-check',r.ok&&got===s.expected_launch_csp?'ok':'failed');
   if(!r.ok)throw Error('Pilot content could not be checked (HTTP '+r.status+'); refusing to launch.');

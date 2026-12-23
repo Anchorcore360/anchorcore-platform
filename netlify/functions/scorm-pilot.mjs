@@ -11,13 +11,15 @@ import { getStore } from '@netlify/blobs';
 import { drizzleRepo } from '../lib/scorm/repo-drizzle.mjs';
 import { pilotHandler } from '../lib/scorm/handlers.mjs';
 import { academyAdmin } from '../lib/scorm/http.mjs';
+import { productionSandbox } from '../lib/scorm/production-sandbox.generated.mjs';
 
 export default (req) => pilotHandler({
   repo: drizzleRepo(),
   store: getStore({ name: 'scorm-validation-status', consistency: 'strong' }),
   contentStore: getStore({ name: 'scorm-pilot-content', consistency: 'strong' }),
   authenticate: academyAdmin,
-  sandboxOriginEnv: process.env.SCORM_SANDBOX_ORIGIN || ''
+  sandboxOriginEnv: productionSandbox?.sandboxOrigin || process.env.SCORM_SANDBOX_ORIGIN || '',
+  contentSandbox: productionSandbox
 })(req);
 
 export const config = { path: ['/api/scorm/pilot/session', '/api/scorm/pilot/commit', '/api/scorm/pilot/attempts', '/api/scorm/pilot/reset', '/api/scorm/pilot/content/*', '/api/scorm/pilot/csp-report/*'] };

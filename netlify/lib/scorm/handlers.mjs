@@ -13,6 +13,11 @@ export function pilotHandler(deps) {
     const route = url.pathname;
     const { repo, store, contentStore } = deps;
     try {
+      if (deps.contentSandbox) {
+        const contentOnly = route.startsWith(CONTENT_PREFIX) || route.startsWith(REPORT_PREFIX);
+        const requiredOrigin = contentOnly ? deps.contentSandbox.sandboxOrigin : deps.contentSandbox.appOrigin;
+        if (url.origin !== requiredOrigin) return json(404, { error: 'Not found.' });
+      }
       if (route.startsWith(CONTENT_PREFIX)) {
         if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
         const rest = route.slice(CONTENT_PREFIX.length);
@@ -42,7 +47,8 @@ export function pilotHandler(deps) {
       const body = await readJson(req);
       if (route === '/api/scorm/pilot/session') {
         const sandboxOrigin = resolveSandboxOrigin(deps.sandboxOriginEnv, url.origin);
-        return json(200, await createPilotSession({ sb, store, contentStore, repo, user, pkg: String(body?.package || '').toLowerCase(), appOrigin: url.origin, sandboxOrigin }));
+        const session = await createPilotSession({ sb, store, contentStore, repo, user, pkg: String(body?.package || '').toLowerCase(), appOrigin: url.origin, sandboxOrigin });
+        return json(200, { ...session, require_content_guard: !!deps.contentSandbox });
       }
       if (route === '/api/scorm/pilot/commit') return json(200, await commitPilot({ repo, user, body }));
       if (route === '/api/scorm/pilot/reset') return json(200, await resetPilot({ repo, user, pkg: String(body?.package || '').toLowerCase() }));
