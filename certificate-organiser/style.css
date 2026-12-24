@@ -622,3 +622,22 @@ body.desktop-home > .global-brand-banner + .personal-nav{position:sticky;top:var
 
 
 :root{--brand:#b62028;--brand-ink:#fff;--navy:#20252b;--ink:#20252b;--bg:#f3f4f6}.brand img{display:block;max-width:150px;max-height:42px;object-fit:contain;background:white;border-radius:4px;padding:3px}.brand small{letter-spacing:.5px}.steps button[aria-current] .n{background:#edc0c3;border-color:#edc0c3}.primary{box-shadow:none}.top{gap:12px}.top #clear{white-space:nowrap}
+
+
+/* RRTA visual matching with the main certificate workspace. */
+:root{--brand:#b20f22;--navy:#242a30;--ink:#20262e;--muted:#646e7c;--bg:#eef1f4;--line:#dfe4e9;--radius:10px}
+.top{background:var(--navy);border-top:3px solid var(--brand);padding:12px 22px;gap:18px}
+.brand{display:flex;gap:12px;align-items:center;letter-spacing:0}
+.brand img{width:105px;max-height:38px;padding:4px 6px;border-radius:6px}
+.brand small{font-size:12px;line-height:1.2;font-weight:650;color:#e0e5ea;letter-spacing:0;max-width:115px;white-space:normal}
+.steps button{border-radius:7px;font-size:13px;padding:8px 11px;color:#c7cfd6;gap:7px;white-space:normal;line-height:1.25}
+.steps button[aria-current]{background:#b20f22;color:#fff}
+.steps button[aria-current] .n{background:transparent;border-color:#fff;color:#fff}
+.steps button[aria-current] small{color:#fff}
+.steps .n{font-size:11px;width:20px;height:20px}
+.primary{font-size:13px;border-radius:7px;padding:10px 16px;background:var(--brand);box-shadow:none}
+.ghost{border-radius:7px;background:#e7ebef}
+.screen .head h1{letter-spacing:-.025em}
+.drop{border-color:#c4cdd6;background:#f8f9fb}
+.drop:hover,.drop:focus-within{border-color:var(--brand)}
+@media(max-width:850px){.brand small{display:none}.top{padding:10px 12px;gap:8px}.steps button{font-size:11px;padding:7px 8px}.steps .n{width:18px;height:18px}}
