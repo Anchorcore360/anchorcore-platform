@@ -79,9 +79,9 @@ async function addFiles(list) {
       S.unpacking.total = entries.length;
       for (const e of entries) {
         S.unpacking.done++;
-        if (!/\.(pdf|png|jpe?g)$/i.test(e.name)) { notes.push("Skipped " + e.name.split("/").pop() + " (not a PDF or image)"); continue; }
+        if (!/\.(pdf|png|jpe?g|webp)$/i.test(e.name)) { notes.push("Skipped " + e.name.split("/").pop() + " (not a PDF or image)"); continue; }
         const b = await e.async("uint8array"), name = e.name.split("/").pop();
-        S.prepQueue.push(new File([b], name, { type: /\.pdf$/i.test(name) ? "application/pdf" : /\.png$/i.test(name) ? "image/png" : "image/jpeg" }));
+        S.prepQueue.push(new File([b], name, { type: /\.pdf$/i.test(name) ? "application/pdf" : /\.png$/i.test(name) ? "image/png" : /\.webp$/i.test(name) ? "image/webp" : "image/jpeg" }));
         render(); await breathe();
       }
     } catch (e) { notes.push(e.message); if (S.run) S.run.prep.failed++, S.run.prep.done++; }
@@ -99,7 +99,8 @@ async function addFiles(list) {
 
 async function prepare(file) {
   const ext = extOf(file.name);
-  if (!["pdf", "jpg", "png"].includes(ext)) throw permanent(file.name + ": only PDF, JPG and PNG are supported");
+  if (!["pdf", "jpg", "png", "webp"].includes(ext)) throw permanent(file.name + ": only PDF, JPG, PNG and WEBP are supported");
+  if (file.size > 20 * 1024 * 1024) throw permanent(file.name + " exceeds the RRTA 20 MB per-file limit");
   if (file.size > MAX) throw permanent(file.name + " is larger than 100 MB");
   if (S.items.length >= LIMIT) throw permanent("Session limit of " + LIMIT + " documents reached");
   await activity("Checking for duplicates");
@@ -131,7 +132,7 @@ async function prepare(file) {
   for (const [i, c] of cards.entries()) {
     const it = i === 0 ? base : newItem(file, ext, { hash: digest + "#" + i, sourceId: base.id, junk: base.junk, junkReason: base.junkReason });
     if (cards.length > 1) it.card = { index: i + 1, count: cards.length, box: c.box };
-    if (c.changed) it.prep = { blob: await toBlob(c.canvas, type), ext, steps: c.steps };
+    if (c.changed || ext === "webp") it.prep = { blob: await toBlob(c.canvas, type), ext: ext === "webp" ? "png" : ext, steps: ext === "webp" ? [...c.steps,"Converted WEBP to PNG"] : c.steps };
     else it.note = "Clear image · used as is";
     it.thumb = await thumbnail(c.canvas);
     it.prepDone = true;
@@ -442,7 +443,9 @@ function drawUpload() {
       (S.mergeFilter ? "Show all files" : "Show suggested merges") + " (" + sugs.length + ")") : null,
     h("span", {}, sugs.length ? (strong ? strong + " suggested by registration number" : "") + (sugs.length - strong ? (strong ? " · " : "") + (sugs.length - strong) + " lower-confidence" : "") + ". Nothing is merged until you confirm." : ""),
     ...cardDups.map(dp => h("span", { class: "sugdup" }, "Possible duplicate cards: " + dp.ids.map(id => S.items.find(i => i.id === id)?.original).join(", ") + " — " + dp.reason.toLowerCase())));
-  const shown = S.mergeFilter ? S.items.filter(i => inSug.has(i.id)) : S.items;
+  $("readerGalleryControls").hidden = !has;
+  const search=$("readerGallerySearch").value.trim().toLowerCase();
+  const shown = (S.mergeFilter ? S.items.filter(i => inSug.has(i.id)) : S.items).filter(i=>!search||[i.original,i.values?.name,i.values?.title].some(v=>String(v||"").toLowerCase().includes(search)));
   tiles.replaceChildren(...shown.map(it => h("article", { class: "tile " + stateOf(it) + (it.reading ? " reading" : "") },
     h("button", { class: "thumb", type: "button", title: "Open " + it.original, onclick: () => go("review", it) }, it.thumb ? h("img", { src: it.thumb, alt: "" }) : h("span", {}, it.ext.toUpperCase())),
     h("div", { class: "meta" },
@@ -466,6 +469,8 @@ function sugButton(it, sugs) {
     title: (strong ? "" : "Lower confidence. ") + [...new Set(g.candidates.flatMap(c => c.reasons))].join(" · "),
     onclick: () => mergeBatch(front, { suggestion: g }) }, text);
 }
+$("readerGallerySearch").oninput=()=>render();
+$("readerGallerySize").onchange=e=>{$("tiles").dataset.size=e.target.value;};
 $("cta-upload").onclick = () => (S.items.length ? go("review") : $("files").click());
 $("files").onchange = e => addFiles([...e.target.files]);
 $("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("over"); };
@@ -1029,24 +1034,46 @@ async function exportZip(onlyPeople = null) {
   return { blob, plan };
 }
 const bridgeSession=location.hash.slice(1);
-let transferPending=false;
+const params=new URLSearchParams(location.search);
+const embedded=params.get("embedded")==="1"&&window.parent!==window&&!!bridgeSession;
+let transferPending=false,queueCount=0;
+function applyReaderTheme(theme){document.documentElement.dataset.rrtaTheme=["light","slate","dark"].includes(theme)?theme:"light";}
+if(embedded){
+  document.documentElement.dataset.rrtaEmbedded="true";applyReaderTheme(params.get("theme"));
+  $("rrta-import-step").hidden=false;
+  $("rrta-stage").textContent="Review in RRTA →";
+  $("rrta-stage-help").textContent="Send prepared evidence to the RRTA review queue, including documents needing manual details. Nothing is imported until you approve the records in RRTA.";
+  $("clear").textContent="Clear reader";
+}
 window.addEventListener("message", e=>{
-  if(e.origin!==location.origin||e.source!==window.parent||e.data?.session!==bridgeSession||e.data?.type!=="rrta-organiser-result")return;
-  transferPending=false; $("rrta-stage").disabled=false;
+  if(e.origin!==location.origin||e.source!==window.parent||e.data?.session!==bridgeSession)return;
+  if(e.data.type==="rrta-organiser-theme"&&embedded){applyReaderTheme(e.data.theme);return;}
+  if(e.data.type!=="rrta-organiser-result")return;
+  transferPending=false; $("rrta-stage").disabled=false;$("rrta-import-step").disabled=false;
+  queueCount=Number(e.data.queueCount)||0;
+  $("rrta-queue-count").textContent=queueCount?queueCount+" records":"";
   $("exportmsg").textContent=e.data.message||"RRTA queue updated.";
 });
-$("rrta-stage").onclick=()=>{
+function stageInRRTA(){
+  if(embedded&&S.screen!=="organise")go("organise");
   if(transferPending||S.running||S.preparing||S.unpacking){$("exportmsg").textContent="Wait until reading is complete.";return;}
-  const items=S.items.filter(it=>!it.junk&&it.readDone&&it.confirmed&&!it.error&&!confirmProblems(it).length);
-  if(!items.length){$("exportmsg").textContent="Confirm at least one complete record in Read & Review.";return;}
-  if(!confirm("Send "+items.length+" confirmed evidence records to the RRTA review queue? No records will be imported until a second approval in RRTA."))return;
-  const records=items.map(it=>{
-    const blob=content(it,"evidence"), ext=it.prep?.blob?it.prep.ext:it.ext;
-    return {key:String(it.id),file:new File([blob],evidenceName(it),{type:ext==="pdf"?"application/pdf":ext==="png"?"image/png":"image/jpeg"}),values:it.values,accreditations:it.accreditations,raw:String(it.raw||"").slice(0,50000)};
-  });
-  transferPending=true; $("rrta-stage").disabled=true;
-  window.parent.postMessage({type:"rrta-organiser-stage",session:bridgeSession,records},location.origin);
-};
+  const items=S.items.filter(it=>!it.junk&&(embedded?(it.prepDone||it.readDone||it.error):(it.readDone&&it.confirmed&&!it.error&&!confirmProblems(it).length)));
+  if(!items.length){
+    if(embedded&&queueCount){window.parent.postMessage({type:"rrta-organiser-open-queue",session:bridgeSession},location.origin);return;}
+    $("exportmsg").textContent=embedded?"Add at least one document in Upload & Prepare first.":"Confirm at least one complete record in Read & Review.";return;
+  }
+  if(!confirm(embedded?"Send "+items.length+" prepared documents for RRTA review? Unmatched details can be corrected there. Nothing is imported until approved.":"Send "+items.length+" confirmed evidence records to the RRTA review queue? No records will be imported until a second approval in RRTA."))return;
+  try{
+    const records=items.map(it=>{
+      const blob=content(it,"evidence"), ext=it.prep?.blob?it.prep.ext:it.ext;
+      return {key:String(it.id),original:it.original,file:new File([blob],evidenceName(it),{type:ext==="pdf"?"application/pdf":ext==="png"?"image/png":"image/jpeg"}),values:it.values,accreditations:it.accreditations,raw:String(it.raw||"").slice(0,50000)};
+    });
+    transferPending=true;$("rrta-stage").disabled=true;$("rrta-import-step").disabled=true;
+    window.parent.postMessage({type:"rrta-organiser-stage",session:bridgeSession,records},location.origin);
+  }catch(e){$("exportmsg").textContent="Unable to prepare RRTA transfer: "+e.message;}
+}
+$("rrta-stage").onclick=stageInRRTA;
+$("rrta-import-step").onclick=stageInRRTA;
 $("dl-picked").onclick = async () => { try { await exportZip(new Set(S.picked)); } catch (e) { $("exportmsg").textContent = "Export failed: " + e.message; } };
 $("confirmready").onclick = () => {
   const ready = S.items.filter(i => stateOf(i) === "ok" && !confirmProblems(i).length);
@@ -1196,7 +1223,7 @@ $("pkgdownload").onclick = async () => {
 // Session
 // ======================================================================
 $("clear").onclick = async () => {
-  if (S.items.length && !confirm("Clear all documents and edits from this session?")) return;
+  if (S.items.length && !confirm(embedded&&queueCount?"Clear reader documents and edits? The RRTA review queue will remain.":"Clear all documents and edits from this session?")) return;
   S.prepQueue.length = 0;
   S.clearing = true;
   cancelProcessing();
@@ -1219,5 +1246,5 @@ go("upload");
 if (window.parent === window || !location.hash.slice(1)) {
   document.body.replaceChildren(Object.assign(document.createElement("p"),{textContent:"Open Certificate & Card Reader from RRTA Bulk Certificate Upload."}));
 } else if (!JSZip || !window.Tesseract) {
-  document.body.replaceChildren(Object.assign(document.createElement("p"),{textContent:"Certificate reader dependency could not load. Close and reopen the reader with an internet connection."}));
+  document.body.replaceChildren(Object.assign(document.createElement("p"),{textContent:"Certificate reader dependency could not load. Refresh the Certificate & Card Reader page with an internet connection."}));
 } else startOrganiser();
