@@ -1,5 +1,5 @@
 /* Scoped RRTA certificate workspace. Keep the shared platform and matrix theme intact. */
-body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] {
+body[data-cert-workspace] {
   --cert-red:#b20f22;--cert-red-hover:#950d1c;--cert-bg:#eef1f4;--cert-surface:#fff;--cert-ink:#20262e;
   --cert-muted:#646e7c;--cert-line:#dfe4e9;--cert-soft:#f7f8fa;--cert-head:#242a30;--cert-head-text:#fff;--cert-head-muted:#c8cfd6;
   --cert-head-line:#49515a;--cert-head-hover:#343c44;--cert-row:#f8f9fb;--cert-hover:#fff5f6;--cert-success:#17694b;--cert-warning:#835709;
@@ -121,3 +121,9 @@ body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-reader-too
 @media(max-width:450px){body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-header-controls .btn{padding:6px 8px!important;font-size:11px!important}body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-logo{padding:5px 6px}body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-logo img{width:86px;height:30px}body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-identity{gap:10px}body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-heading{padding-left:10px}body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-heading h1{font-size:19px!important}body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-work-area{padding:11px 10px}body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-queue-toolbar,.cert-queue-heading{padding:12px}}
 
 body[data-cert-workspace][data-rrta-theme="dark"] #smartPanel .cert-queue input,body[data-cert-workspace][data-rrta-theme="dark"] #smartPanel .cert-queue select{color-scheme:dark}
+
+/* Prevent a redundant empty-table scrollbar; maintain horizontal scrolling for populated rows. */
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue .smart-preview:has(.cert-empty:not([hidden])){display:flex;flex-direction:column;overflow-y:hidden}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue .smart-preview:has(.cert-empty:not([hidden])) table{flex-shrink:0}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-empty{flex:1;height:auto;min-height:160px}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel #smartImport:disabled{background:var(--cert-line)!important;color:var(--cert-muted)!important;border-color:var(--cert-line)!important;opacity:.8!important}
