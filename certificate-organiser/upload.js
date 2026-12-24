@@ -1,7 +1,7 @@
 // Optional accreditation upload package: fills the user's own Excel template locally.
 // Ported from the previous version; same template checks and limits.
 const JSZip = window.JSZip;
-import { unique, dateUK } from "./core.js";
+import { unique, dateUK } from "./core.js?v=openreach2";
 import { evidenceName } from "./records.js";
 
 const norm = s => String(s ?? "").trim().replace(/\s+/g, " ").toLowerCase();

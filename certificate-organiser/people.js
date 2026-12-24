@@ -1,5 +1,5 @@
 // Person matching, ambiguity and duplicate detection. Pure functions, no DOM.
-import { normTitle } from "./core.js";
+import { normTitle } from "./core.js?v=openreach2";
 
 /** Normalised identity key for a learner name: case, accents, punctuation and spacing ignored. */
 export function personKey(name) {

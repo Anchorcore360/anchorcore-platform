@@ -581,7 +581,7 @@ function mountOrganiser(){
  if(!state.ready||organiserFrame)return;
  organiserSession=crypto.randomUUID();
  organiserFrame=document.createElement('iframe');organiserFrame.title='Certificate and card reader';
- organiserFrame.src='certificate-organiser/index.html?embedded=1&theme='+encodeURIComponent(document.documentElement.dataset.rrtaTheme||'light')+'&v=inline1#'+organiserSession;
+ organiserFrame.src='certificate-organiser/index.html?embedded=1&theme='+encodeURIComponent(document.documentElement.dataset.rrtaTheme||'light')+'&v=openreach2#'+organiserSession;
  E('certInlineReader').replaceChildren(organiserFrame); E('certBatchStatus').hidden=true;
  const syncTheme=()=>organiserFrame.contentWindow?.postMessage({type:'rrta-organiser-theme',session:organiserSession,theme:document.documentElement.dataset.rrtaTheme||'light'},location.origin);
  organiserFrame.addEventListener('load',syncTheme);
