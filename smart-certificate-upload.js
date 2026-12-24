@@ -430,36 +430,12 @@ function setCertificateStage(stage,doRender=true){
  if(gallery)E('certStageGallery').setAttribute('aria-current','step');
  E('certStageReview').toggleAttribute('aria-current',!gallery);
  if(!gallery)E('certStageReview').setAttribute('aria-current','step');
- E('certContinue').hidden=!gallery;
+ E('certStageNav').hidden=gallery; E('certContinue').hidden=true; E('certBatchStatus').hidden=gallery&&state.ready;
  if(doRender){render();if(gallery)E('certGalleryScroll').scrollTop=galleryScroll;else E('smartRows').closest('.smart-preview').scrollTop=reviewScroll}
 }
 function renderGallery(){
- const all=galleryRows(),rows=all.filter(r=>searchMatches(r,E('certGallerySearch').value)),grid=E('certGalleryGrid'),scroll=E('certGalleryScroll');
- E('certGalleryCount').textContent=all.length+' file'+(all.length===1?'':'s');
- E('certReviewCount').textContent=state.rows.length+' record'+(state.rows.length===1?'':'s');
- E('certContinue').disabled=!state.rows.length;
- E('certGalleryStatus').textContent=rows.length?rows.length+' document'+(rows.length===1?'':'s')+' · '+(state.busy?'processing…':'ready for review'):'';
- if(certStage!=='gallery'){grid.replaceChildren();return}
- const top=scroll.scrollTop;
- grid.replaceChildren();E('certGalleryEmpty').hidden=!!rows.length;E('certGalleryEmpty').querySelector('strong').textContent=all.length?'No matching certificates':'Choose or drop your certificates above';E('certGalleryEmpty').querySelector('p').textContent=all.length?'Clear your search to see all uploaded files.':'PDFs, photographs and ZIP archives will appear here as large previews.';
- for(const r of rows){
-  const related=state.rows.filter(x=>x.file===r.file),card=document.createElement('article'),thumb=document.createElement('button'),copy=document.createElement('div'),name=document.createElement('strong'),info=document.createElement('small'),status=document.createElement('small');
-  card.className='cert-gallery-card';card.dataset.rowId=String(r.id);card.dataset.galleryFile='true';
-  thumb.type='button';thumb.className='cert-gallery-image';thumb.setAttribute('aria-label','Preview '+r.file.name);thumb.title='Click to enlarge';thumb.textContent=isPdf(r.file)?'Loading PDF preview…':'Loading image…';thumb.onclick=()=>openEvidence(r);
-  name.textContent=r.file.name;name.title=r.file.name;
-  info.textContent=(isPdf(r.file)?'PDF document':'Image')+(related.length>1?' · '+related.length+' accreditation records':'');
-  const states=related.map(rowStatus),best=states.find(x=>['duplicate','error'].includes(x[0]))||states.find(x=>x[0]==='processing')||states.find(x=>x[0]==='attention')||states.find(x=>x[0]==='ready')||states[0];status.className='cert-status '+best[0];status.textContent=best[1];
-  copy.className='cert-gallery-copy';copy.append(name,info,status);
-  if(!isPdf(r.file)&&!related.every(x=>x.done)){
-   const actions=document.createElement('div');actions.className='cert-gallery-card-actions';
-   for(const [angle,label] of [[270,'↶ Rotate left'],[90,'↷ Rotate right']]){
-    const b=document.createElement('button');b.type='button';b.className='btn secondary small';iconAction(b,angle===270?'↶':'↷',label.replace(/^[↶↷] /,''));b.disabled=state.busy;b.onclick=()=>void manualRotateCertificate(related.find(x=>!x.done),angle);actions.append(b)
-   }
-   copy.append(actions)
-  }
-  card.append(thumb,copy);grid.append(card);thumbnailFor(r.file,thumb);
- }
- scroll.scrollTop=top;
+ E('certGalleryCount').textContent=galleryRows().length+' files';
+ E('certReviewCount').textContent=state.rows.length+' records';
 }
 E('certStageGallery').onclick=()=>setCertificateStage('gallery');
 E('certStageReview').onclick=()=>setCertificateStage('review');
@@ -545,7 +521,7 @@ tr.innerHTML='<td><input type="checkbox" aria-label="Approve certificate" data-f
 decorateEvidenceCell(tr,r);const statusCell=tr.cells[8],statusText=[...statusCell.childNodes].find(n=>n.nodeType===3);if(statusText){const [kind,label]=rowStatus(r),badge=document.createElement('span');badge.className='cert-status '+kind;badge.textContent=label;badge.title=statusText.textContent;statusText.replaceWith(badge)}for(const b of tr.querySelectorAll('[data-action]')){if(b.classList.contains('cert-thumb'))continue;const icon=actionIcons[b.dataset.action];if(icon)iconAction(b,...icon)}tr.querySelectorAll('[data-field]').forEach(el=>{el.disabled=el.disabled||state.busy||r.done;el.onchange=()=>{const k=el.dataset.field;if(k==='expiryPeriod'){const v=el.value;if(v==='none'){r.noExpiry=true;r.expiry='';r.expiryDerived=null;r.issueDerived=null}else if(/^[1-5]$/.test(v)&&r.issue){r.noExpiry=false;r.issueDerived=null;r.expiryDerived=Number(v);r.expiry=addYears(r.issue,r.expiryDerived)}else if(/^-[1-5]$/.test(v)&&r.expiry){r.noExpiry=false;r.expiryDerived=null;r.issueDerived=Number(v);r.issue=addYears(r.expiry,r.issueDerived)}else{if(r.expiryDerived)r.expiry='';if(r.issueDerived)r.issue='';r.noExpiry=false;r.expiryDerived=null;r.issueDerived=null}r.confirmed=false;r.error='';render();return}if(k==='qual'&&r.nops&&el.value!==nopsOption.id){render();return}if(k==='qual'&&r.personal&&el.value!==licenceOption.id){render();return}r[k]=el.type==='checkbox'?el.checked:el.value;if(k!=='confirmed'){r.confirmed=false;r.error='';if(k==='expiry'){r.expiryDerived=null;r.noExpiry=false;if(r.issueDerived){r.issue=r.expiry?addYears(r.expiry,r.issueDerived):'';if(!r.expiry)r.issueDerived=null}}if(k==='issue'){r.issueDerived=null;if(r.expiryDerived){r.expiry=r.issue?addYears(r.issue,r.expiryDerived):'';if(!r.issue)r.expiryDerived=null}}if(k==='noExpiry'&&r.noExpiry){r.expiry='';r.expiryDerived=null}}render()}});
 tr.querySelectorAll('[data-action]').forEach(b=>{b.disabled=b.dataset.action==='preview'?!r.file:b.dataset.action==='text'?false:state.busy||(['additional','validity'].includes(b.dataset.action)&&duplicateBatchRecord(r))||(r.done&&['remove','copy','newqual','swqr-units'].includes(b.dataset.action));b.onclick=()=>{const a=b.dataset.action;if(r.organiserPreview&&['additional','validity','newqual'].includes(a)){alert('Preview only: database changes are disabled.');return;}if(a==='rotate-left'||a==='rotate-right'){void manualRotateCertificate(r,a==='rotate-left'?270:90);return}if(a==='swqr-units'){editSwqrUnits(r);return}if(a==='additional'){void addAdditionalEvidence(r);return}if(a==='validity'){void saveValidityCheck(r);return}if((r.personal||r.nops)&&['newqual','copy'].includes(a))return;if(a==='newqual'){void addQualification(r);return}if(a==='remove'){state.rows=state.rows.filter(x=>x!==r);render()}if(a==='copy'){state.rows.splice(state.rows.indexOf(r)+1,0,{...r,id:++seq,qual:'',confirmed:false,done:false,error:''});render()}if(a==='preview'&&r.file){openEvidence(r)}if(a==='text'){E('smartText').textContent=r.text||'No extracted text.';E('smartTextDialog').showModal()}}});box.append(tr)}
 scroll.scrollTop=top;scroll.scrollLeft=left;renderGallery();updateEvidenceNavigation();if(evidenceDialog?.open&&evidenceRow){const current=state.rows.find(r=>r.id===evidenceRow.id);if(current)evidenceDetails(current)}renderFocusEditor();updateBulkControls();
-const eligible=state.rows.filter(valid),master=E('smartApproveAll');if(master){master.disabled=state.busy||!eligible.length;master.checked=eligible.length>0&&eligible.every(r=>r.confirmed);master.indeterminate=eligible.some(r=>r.confirmed)&&!master.checked;master.onchange=()=>{const select=master.checked;if(select&&!confirm('Select all '+eligible.length+' rows that passed automated checks? Confirm you have reviewed the original evidence. Automated checks do not prove authenticity.')){render();return}eligible.forEach(r=>r.confirmed=select);render()}}const approved=state.rows.filter(r=>r.confirmed&&valid(r)).length;const remaining=state.rows.filter(r=>!r.done).length,imported=state.rows.filter(r=>r.done).length;E('smartCount').textContent=remaining+' remaining · '+approved+' approved · '+imported+' imported';if(E('certRemaining'))E('certRemaining').textContent=remaining;if(E('certApproved'))E('certApproved').textContent=approved;if(E('certImported'))E('certImported').textContent=imported;if(E('certEmpty')){E('certEmpty').hidden=!!box.children.length;E('certEmptyTitle').textContent=filter==='imported'?'Nothing imported this session':filter==='duplicates'?'No duplicate certificates':filter==='review'?'No records need review':'No certificates to review';E('certEmptyText').textContent=filter==='imported'?'Imported records will appear here.':filter==='duplicates'?'Duplicate matches will appear here if detected.':filter==='review'?'Records needing attention will appear here.':'Open the certificate reader or choose files above to get started.';}E('smartImport').disabled=state.busy||!approved;E('smartApprove').disabled=state.busy||!state.rows.some(valid);E('smartFiles').disabled=state.busy||!state.ready;E('smartSheet').disabled=state.busy||!state.ready;if(E('organiserOpen'))E('organiserOpen').disabled=state.busy||!state.ready;
+const eligible=state.rows.filter(valid),master=E('smartApproveAll');if(master){master.disabled=state.busy||!eligible.length;master.checked=eligible.length>0&&eligible.every(r=>r.confirmed);master.indeterminate=eligible.some(r=>r.confirmed)&&!master.checked;master.onchange=()=>{const select=master.checked;if(select&&!confirm('Select all '+eligible.length+' rows that passed automated checks? Confirm you have reviewed the original evidence. Automated checks do not prove authenticity.')){render();return}eligible.forEach(r=>r.confirmed=select);render()}}const approved=state.rows.filter(r=>r.confirmed&&valid(r)).length;const remaining=state.rows.filter(r=>!r.done).length,imported=state.rows.filter(r=>r.done).length;E('smartCount').textContent=remaining+' remaining · '+approved+' approved · '+imported+' imported';if(E('certRemaining'))E('certRemaining').textContent=remaining;if(E('certApproved'))E('certApproved').textContent=approved;if(E('certImported'))E('certImported').textContent=imported;if(E('certEmpty')){E('certEmpty').hidden=!!box.children.length;E('certEmptyTitle').textContent=filter==='imported'?'Nothing imported this session':filter==='duplicates'?'No duplicate certificates':filter==='review'?'No records need review':'No certificates to review';E('certEmptyText').textContent=filter==='imported'?'Imported records will appear here.':filter==='duplicates'?'Duplicate matches will appear here if detected.':filter==='review'?'Records needing attention will appear here.':'Return to the certificate reader to add documents.';}E('smartImport').disabled=state.busy||!approved;E('smartApprove').disabled=state.busy||!state.rows.some(valid);E('smartFiles').disabled=state.busy||!state.ready;E('smartSheet').disabled=state.busy||!state.ready;if(E('organiserOpen'))E('organiserOpen').disabled=state.busy||!state.ready;
 }
 const zipMax=250*1024*1024,expandedMax=500*1024*1024,entryMax=500;
 const accepted=n=>/\.(pdf|jpe?g|png|webp)$/i.test(n);
@@ -600,33 +576,37 @@ E('smartFiles').onchange=e=>{addFiles([...e.target.files]);e.target.value=''};E(
 E('smartSheet').onclick=()=>{E('smartMessage').textContent='Use the Spreadsheet Upload tab for spreadsheet imports.'};
 // Advanced browser-local organiser. Evidence transfer is staged only; the existing
 // trainer check, explicit ID selection, duplicate checks, and import approval remain in charge.
-let organiserDialog,organiserFrame,organiserSession;
-E('organiserOpen').onclick=()=>{
- if(!state.ready||state.busy)return;
- if(!organiserDialog){
-  organiserSession=crypto.randomUUID();
-  organiserDialog=document.createElement('dialog');organiserDialog.className='cert-reader-dialog';organiserDialog.setAttribute('aria-label','Certificate and card reader');organiserDialog.style.cssText='width:98vw;max-width:98vw;height:96vh;max-height:96vh;padding:0;border:1px solid #aeb8c2;border-radius:10px;overflow:hidden;background:white';
-  const toolbar=document.createElement('div');toolbar.className='cert-reader-toolbar';toolbar.style.cssText='height:44px;display:flex;align-items:center;justify-content:space-between;padding:6px 12px;background:#20252b;color:white';
-  const label=document.createElement('strong');label.textContent='RRTA  /  Certificate uploads';
-  const close=document.createElement('button');close.type='button';close.className='btn secondary small';close.textContent='Return to bulk upload';close.onclick=()=>organiserDialog.close();toolbar.append(label,close);
-  organiserFrame=document.createElement('iframe');organiserFrame.title='Certificate preparation and review';organiserFrame.style.cssText='display:block;width:100%;height:calc(100% - 44px);border:none';organiserFrame.src='certificate-organiser/index.html#'+organiserSession;
-  organiserDialog.append(toolbar,organiserFrame);document.body.append(organiserDialog);
- }
- organiserDialog.showModal();
-};
+let organiserFrame,organiserSession;
+function mountOrganiser(){
+ if(!state.ready||organiserFrame)return;
+ organiserSession=crypto.randomUUID();
+ organiserFrame=document.createElement('iframe');organiserFrame.title='Certificate and card reader';
+ organiserFrame.src='certificate-organiser/index.html?embedded=1&theme='+encodeURIComponent(document.documentElement.dataset.rrtaTheme||'light')+'&v=inline1#'+organiserSession;
+ E('certInlineReader').replaceChildren(organiserFrame); E('certBatchStatus').hidden=true;
+ const syncTheme=()=>organiserFrame.contentWindow?.postMessage({type:'rrta-organiser-theme',session:organiserSession,theme:document.documentElement.dataset.rrtaTheme||'light'},location.origin);
+ organiserFrame.addEventListener('load',syncTheme);
+ new MutationObserver(syncTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-rrta-theme']});
+}
+function classifyOrganiserSpecial(entry){
+ const raw=String(entry.raw||''),name=String(entry.original||entry.file.name);
+ if(isNops(raw,name)||/network operative passport scheme/i.test(raw))return [{...nopsFields(raw),person:'',nops:true}];
+ if(isDrivingLicence(raw,name))return [{...licenceFields(raw),person:'',personal:true}];
+ const npors=nporsRegisterRows(raw);if(npors)return npors.length?npors.map(u=>({...u,person:''})): [{...extract(raw),person:'',qual:'',suggestions:[],awarding:'NPORS',note:'NPORS register — check category manually.'}];
+ if(isStreetworksCertificate(raw)){const units=streetworksCertificateRows(raw);if(units.length)return units.map(u=>({...u,person:''}));}
+ return null;
+}
 window.addEventListener('message',async e=>{
- if(e.origin!==location.origin||!organiserFrame||e.source!==organiserFrame.contentWindow||e.data?.type!=='rrta-organiser-stage'||e.data.session!==organiserSession)return;
- const respond=message=>e.source.postMessage({type:'rrta-organiser-result',session:organiserSession,message},location.origin);
- if(!state.ready||state.busy||!organiserDialog.open){respond('The RRTA queue is unavailable. Please try again.');return;}
+ if(e.origin!==location.origin||!organiserFrame||e.source!==organiserFrame.contentWindow||e.data?.session!==organiserSession||!['rrta-organiser-stage','rrta-organiser-open-queue'].includes(e.data.type))return;
+ const respond=message=>e.source.postMessage({type:'rrta-organiser-result',session:organiserSession,message,queueCount:state.rows.length},location.origin);
+ if(!state.ready||state.busy||certStage!=='gallery'){respond('The RRTA queue is unavailable. Please try again.');return;}
+ if(e.data.type==='rrta-organiser-open-queue'){if(state.rows.length)setCertificateStage('review');respond(state.rows.length?'RRTA queue opened.':'Add documents before opening the review queue.');return;}
  try{
-  const result=window.RRTAOrganiserBridge.stage(e.data.records,{session:organiserSession,existing:state.rows,people:state.people,matchQual,swqrQual,host:location.hostname,addYears});
-  state.busy=true;try{for(const r of result.rows)await fingerprintFile(r.file)}finally{state.busy=false}state.rows.push(...result.rows.map(r=>({...r,id:++seq})));
-  E('smartFilter').value='all';if(result.rows.length)setCertificateStage('review');else render();
+  const result=window.RRTAOrganiserBridge.stage(e.data.records,{session:organiserSession,existing:state.rows,people:state.people,matchQual,swqrQual,host:location.hostname,addYears,allowDraft:true,classifySpecial:classifyOrganiserSpecial});
+  state.busy=true;try{for(const r of result.rows){await fingerprintFile(r.file);if(!r.nops&&!r.personal&&!r.swqrCard){applyOpenreachFields(r);applySmartAwardExpiry(r)}r.person='';}}finally{state.busy=false}state.rows.push(...result.rows.map(r=>({...r,id:++seq})));
+  E('smartFilter').value='all';if(state.rows.length)setCertificateStage('review');else render();
   const message=result.rows.length+' rows staged · '+result.skipped+' previously staged documents · '+result.errors.length+' issues. '+(result.errors.join(' ').slice(0,1000));
   respond(message);E('smartMessage').textContent=message+' Select the correct operative and qualification, then approve. No records have been imported.';
-  if(result.rows.length)organiserDialog.close();
  }catch(err){respond('Could not stage records: '+err.message);}
 });
-init().then(refreshBulkPeople).catch(e=>{E('smartMessage').textContent=e.message;render()});
+init().then(()=>{mountOrganiser();return refreshBulkPeople()}).catch(e=>{E('smartMessage').textContent=e.message;E('certReaderLoading')&&(E('certReaderLoading').textContent='Sign in with Academy access to use the reader.');render()});
 })();
-

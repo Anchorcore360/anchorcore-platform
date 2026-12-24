@@ -292,3 +292,9 @@ body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cer
 body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-review-split.has-dock .smart-preview th:nth-child(9){width:23%!important}
 .cert-review-split.has-dock .cert-file-meta small{max-width:100%}
 .cert-review-split.has-dock .cert-focus-editor{max-height:55%}
+
+/* One inline reader, with its own compact workflow buttons. */
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-inline-reader-panel{min-height:420px;flex:1;overflow:hidden}
+#certInlineReader{flex:1;min-height:0;display:flex;flex-direction:column}
+#certInlineReader iframe{display:block;width:100%;flex:1;min-height:0;border:0;background:transparent}
+#certReaderLoading{padding:24px;color:var(--cert-muted)}
