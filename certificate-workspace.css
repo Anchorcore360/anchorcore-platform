@@ -218,3 +218,77 @@ body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cer
 .cert-gallery-empty p{font-size:12px;color:var(--cert-muted);margin:6px 0 0}
 @media(min-width:1450px){body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-gallery-image{height:220px}.cert-gallery-grid{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
 @media(max-width:520px){.cert-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-gallery-image{height:145px}.cert-step-count{display:none}body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-stage-nav .cert-step{font-size:11px}}
+
+/* Review workbench — compact evidence list with docked viewer and focused fields. */
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel [hidden]{display:none!important}
+.cert-gallery-controls{display:flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.cert-gallery-controls label{font-size:11px;color:var(--cert-muted);font-weight:600}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-gallery-controls input,body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-gallery-controls select,body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel #certReviewSearch,body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-bulk-bar input:not([type=checkbox]),body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-bulk-bar select{height:29px!important;min-height:29px!important;min-width:0!important;width:auto!important;max-width:210px;background:var(--cert-surface)!important;color:var(--cert-ink)!important;border:1px solid var(--cert-line)!important;border-radius:6px!important;padding:4px 7px!important;font-size:11px!important}
+.cert-gallery-grid{grid-template-columns:repeat(auto-fill,minmax(min(245px,100%),1fr));align-items:stretch}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-gallery-image{height:220px}
+.cert-gallery-grid[data-size="compact"]{grid-template-columns:repeat(auto-fill,minmax(min(155px,100%),1fr))}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-gallery-grid[data-size="compact"] .cert-gallery-image{height:136px}
+.cert-gallery-grid[data-size="large"]{grid-template-columns:repeat(auto-fill,minmax(min(315px,100%),1fr))}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-gallery-grid[data-size="large"] .cert-gallery-image{height:300px}
+.cert-gallery-card{display:flex;flex-direction:column}
+.cert-gallery-copy{flex:1;display:flex;flex-direction:column}
+.cert-gallery-copy strong,.cert-file-meta strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;overflow-wrap:normal!important;max-width:100%}
+.cert-gallery-copy .cert-gallery-card-actions{margin-top:auto;padding-top:5px}
+.cert-gallery-copy small.cert-status,.cert-status{font-weight:700;font-size:10px;line-height:1.3}
+.cert-status{display:inline-flex;align-items:center;gap:4px;border-radius:5px;padding:3px 5px;background:var(--cert-soft);color:var(--cert-muted);max-width:100%;white-space:normal}
+.cert-status::before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%;flex-shrink:0}
+.cert-status.ready,.cert-status.approved{color:var(--cert-success)}
+.cert-status.attention{color:var(--cert-warning)}
+.cert-status.duplicate,.cert-status.error{color:var(--cert-icon)}
+.cert-status.imported{color:#2873ad}
+body[data-cert-workspace][data-rrta-theme="dark"] .cert-status.imported{color:#8ac5f3}
+.cert-status.processing{color:var(--cert-muted)}
+.cert-bulk-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:5px 9px;border-top:1px solid var(--cert-line);border-bottom:1px solid var(--cert-line);background:var(--cert-soft);flex-shrink:0;color:var(--cert-ink);font-size:11px}
+.cert-bulk-toggle{display:flex;align-items:center;gap:3px;font-weight:650;white-space:nowrap}
+.cert-bulk-note{color:var(--cert-muted);font-size:10px;margin-left:auto}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-bulk-bar .btn,body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-focus-actions .btn{font-size:11px!important;min-height:28px!important;padding:5px 8px!important;border-radius:6px!important}
+.cert-review-split{flex:1;display:flex;min-height:0;min-width:0;overflow:hidden}
+.cert-review-left{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;overflow:hidden}
+.cert-dock{flex:0 0 var(--cert-viewer-width,40%);min-width:285px;max-width:65%;min-height:0;border-left:1px solid var(--cert-line);display:flex;overflow:hidden;background:var(--cert-surface)}
+.cert-focus-editor{flex-shrink:0;max-height:52%;overflow:auto;padding:8px 10px;min-width:0;border-bottom:1px solid var(--cert-line);background:var(--cert-surface)}
+.cert-focus-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px}
+.cert-focus-top strong{font-size:12px;color:var(--cert-ink);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.cert-focus-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.cert-focus-fields label{display:flex;flex-direction:column;gap:3px;color:var(--cert-muted);font-size:10px;font-weight:650;min-width:0}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-focus-fields input,body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-focus-fields select{height:30px!important;min-height:30px!important;width:100%!important;min-width:0!important;font-size:11px!important;padding:4px 6px!important;background:var(--cert-surface)!important;color:var(--cert-ink)!important;border:1px solid var(--cert-line)!important;border-radius:5px!important}
+.cert-focus-actions{display:flex;gap:6px;align-items:center;justify-content:flex-end;margin-top:7px}
+.cert-review-split.has-dock .smart-preview table{min-width:970px!important}
+.cert-review-split.has-dock .smart-preview tr.cert-current-row td{background:var(--cert-hover)!important}
+.cert-review-split.has-dock .smart-preview tr.cert-current-row td:first-child{box-shadow:inset 3px 0 var(--cert-red)}
+.cert-bulk-row{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--cert-muted);white-space:nowrap;line-height:1.2}
+.cert-bulk-row input{width:13px!important;height:13px!important;flex-shrink:0}
+.cert-file-meta small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;line-height:1.2}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue .smart-preview .cert-thumb{height:53px!important;width:44px!important;flex-basis:44px!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue .smart-preview .cert-icon-action,body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-gallery-copy .cert-icon-action{display:inline-flex;align-items:center;justify-content:center;width:25px!important;height:25px!important;min-height:25px!important;padding:0!important;font-size:15px!important;font-weight:650!important;line-height:1!important;margin:0!important;vertical-align:middle}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue .smart-preview th:first-child{min-width:58px!important;width:5%!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue .smart-preview th:first-child label{white-space:normal;line-height:1.1;font-size:9px}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue .smart-preview td{vertical-align:top}
+.cert-queue .smart-preview .cert-row-actions{gap:4px;margin-top:3px}
+body[data-cert-workspace] .cert-evidence-dialog.cert-docked[open]{position:relative!important;inset:auto!important;margin:0!important;width:100%!important;max-width:none!important;height:100%!important;max-height:none!important;border:0!important;border-radius:0!important;box-shadow:none!important;flex:1;display:flex}
+.cert-docked .cert-evidence-layout{width:100%}
+.cert-docked .cert-evidence-bar{padding:6px 8px;gap:5px}
+.cert-docked .cert-evidence-bar strong{min-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cert-docked .cert-evidence-details{display:none}
+.cert-docked .cert-evidence-tools{padding:5px 7px}
+.cert-docked .cert-evidence-bar button,.cert-docked .cert-evidence-tools button,.cert-docked .cert-evidence-tools a{padding:4px 6px;font-size:11px}
+.cert-evidence-dialog .cert-dock-size{display:none}
+.cert-docked .cert-dock-size{display:inline-flex;align-items:center;gap:4px;font-size:10px;color:var(--cert-muted)}
+.cert-dock-size input{width:70px}
+body[data-cert-workspace] .cert-evidence-dialog.cert-docked.cert-expanded[open]{position:fixed!important;inset:4vh 3vw!important;width:94vw!important;height:92vh!important;z-index:100000!important;border:1px solid var(--cert-line)!important;box-shadow:0 0 0 5vw #14191dcc!important;border-radius:9px!important}
+.cert-evidence-dialog.cert-expanded .cert-evidence-details{display:block}
+@media(max-width:1050px){.cert-focus-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.cert-bulk-note{display:none}}
+@media(max-width:720px){.cert-review-split.has-dock{flex-direction:column-reverse}.cert-dock{flex:0 0 43%;min-width:0;max-width:none;border-left:0;border-bottom:1px solid var(--cert-line)}.cert-focus-editor{max-height:65%}.cert-review-split.has-dock .cert-focus-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.cert-gallery-heading{align-items:flex-start;flex-direction:column}.cert-gallery-controls{justify-content:flex-start}.cert-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* When split view is open, the left table becomes a concise list; the focused editor
+   above it provides the full editable fields. No horizontal scrolling is required. */
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-review-split.has-dock .smart-preview table{min-width:0!important;table-layout:fixed!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-review-split.has-dock .smart-preview :is(th,td):nth-child(n+3):nth-child(-n+8){display:none!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-review-split.has-dock .smart-preview th:first-child{width:13%!important;min-width:44px!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-review-split.has-dock .smart-preview th:nth-child(2){width:64%!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-review-split.has-dock .smart-preview th:nth-child(9){width:23%!important}
+.cert-review-split.has-dock .cert-file-meta small{max-width:100%}
+.cert-review-split.has-dock .cert-focus-editor{max-height:55%}
