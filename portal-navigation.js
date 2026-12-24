@@ -57,6 +57,59 @@
     const source=document.getElementById('headerUser');if(source)new MutationObserver(update).observe(source,{childList:true,characterData:true,subtree:true});
     (async()=>{for(let n=0;n<40&&!window.supabase?.createClient;n++)await new Promise(resolve=>setTimeout(resolve,150));if(!window.supabase?.createClient||!user.isConnected)return;try{const client=window.__rrtaNavDb||(window.__rrtaNavDb=window.supabase.createClient('https://qgbpotjqggeodxqcwkgj.supabase.co','sb_publishable_J1yPM1Hi7INCX2m7rp3PdA_JdQ46FRS'));const auth=await client.auth.getUser();if(!auth.data?.user)return;const result=await client.from('profiles').select('full_name,organisational_access_role,portal_access_role').eq('id',auth.data.user.id).maybeSingle();if(result.error||!result.data||!user.isConnected)return;user.querySelector('strong').textContent=result.data.full_name||'Signed in';const role=result.data.organisational_access_role||result.data.portal_access_role;user.querySelector('span').textContent=role?role.replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase()):'Training & Compliance'}catch(e){console.warn('Account display unavailable',e)}})();
   }
+  // The academy sidebar occupies one narrow grid track. Expansion overlays the
+  // workspace without changing its width, scroll position or table columns.
+  function installAcademyRail(side,shell,closeFlyout,getFlyout){
+    if(!shell)return null;
+    shell.classList.add('rrta-icon-rail-shell');
+    side.classList.add('rrta-icon-rail');
+    const brand=side.querySelector(':scope > .brand');
+    brand.innerHTML='<button class="rrta-rail-brand" type="button" aria-label="Expand navigation" aria-expanded="false" aria-controls="rrta-academy-menu"><span class="rrta-rail-mark" aria-hidden="true"></span><span class="rrta-rail-full-logo" aria-hidden="true"></span></button>';
+    const toggle=brand.querySelector('button'),nav=side.querySelector(':scope > .portal-nav');
+    nav.id='rrta-academy-menu';nav.setAttribute('aria-label','Training and compliance navigation');
+    for(const item of nav.querySelectorAll('.portal-nav-link,.portal-nav-parent')){
+      // Templates remain unchanged; live rail controls retain accessible labels
+      // even when their text is hidden visually.
+      const label=item.children[1]?.textContent?.trim();
+      if(label)item.setAttribute('aria-label',label);
+      if(item.matches('.portal-nav-parent')){item.setAttribute('aria-haspopup','true');item.setAttribute('aria-expanded','false');}
+    }
+    const switchBtn=side.querySelector('[data-switch]'),signoutBtn=side.querySelector('[data-signout]');
+    const actionIcons={
+      switch:'<svg viewBox="0 0 24 24"><path d="M3 7h17m-4-4 4 4-4 4M21 17H4m4-4-4 4 4 4"/></svg>',
+      logout:'<svg viewBox="0 0 24 24"><path d="M10 4H4v16h6m-1-8h13m-5-5 5 5-5 5"/></svg>'
+    };
+    if(switchBtn){switchBtn.innerHTML='<span class="portal-nav-icon" aria-hidden="true">'+actionIcons.switch+'</span><span>Switch Portal</span>';switchBtn.setAttribute('aria-label','Switch Portal');}
+    if(signoutBtn){signoutBtn.innerHTML='<span class="portal-nav-icon" aria-hidden="true">'+actionIcons.logout+'</span><span>Sign Out</span>';signoutBtn.setAttribute('aria-label','Sign Out');}
+    let expanded=false,pointerOnRail=false,pointerOnFlyout=false,keyboardFocus=false,closeTimer;
+    const cancelClose=()=>{clearTimeout(closeTimer);};
+    const setExpanded=next=>{
+      cancelClose();expanded=!!next;side.classList.toggle('rrta-rail-expanded',expanded);
+      toggle.setAttribute('aria-expanded',String(expanded));toggle.setAttribute('aria-label',expanded?'Collapse navigation':'Expand navigation');
+      if(!expanded){closeFlyout();side.querySelector('.rrta-portal-choices')?.classList.remove('open');pointerOnFlyout=false;}
+    };
+    const maybeCollapse=()=>{cancelClose();closeTimer=setTimeout(()=>{
+      const active=document.activeElement,fly=getFlyout();
+      if(!pointerOnRail&&!pointerOnFlyout&&!(keyboardFocus&&(side.contains(active)||fly?.contains(active))))setExpanded(false);
+    },220)};
+    side.addEventListener('pointerenter',e=>{if(e.pointerType==='touch')return;pointerOnRail=true;setExpanded(true);});
+    side.addEventListener('pointerleave',e=>{if(e.pointerType==='touch')return;pointerOnRail=false;maybeCollapse();});
+    side.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible')){keyboardFocus=true;setExpanded(true);}});
+    side.addEventListener('focusout',maybeCollapse);
+    toggle.addEventListener('click',()=>setExpanded(!expanded));
+    document.addEventListener('pointerdown',e=>{keyboardFocus=false;if(!side.contains(e.target)&&!getFlyout()?.contains(e.target))setExpanded(false);},{passive:true});
+    document.addEventListener('keydown',e=>{if(e.key==='Tab')keyboardFocus=true;if(e.key==='Escape'&&expanded&&!getFlyout()){toggle.focus();setExpanded(false);}});
+    // Touch users can expand using the R, or tap a group directly.
+    side.addEventListener('click',e=>{if(e.target.closest('[data-switch]'))setExpanded(true);});
+    window.addEventListener('pageshow',()=>{pointerOnRail=false;pointerOnFlyout=false;keyboardFocus=false;setExpanded(false);});
+    const bindFlyout=fly=>{
+      fly.addEventListener('pointerenter',e=>{if(e.pointerType==='touch')return;pointerOnFlyout=true;cancelClose();});
+      fly.addEventListener('pointerleave',e=>{if(e.pointerType==='touch')return;pointerOnFlyout=false;maybeCollapse();});
+      fly.addEventListener('focusout',maybeCollapse);
+      fly.addEventListener('click',e=>{if(e.target.closest('a')){pointerOnFlyout=false;setExpanded(false);}});
+    };
+    return {expand:()=>setExpanded(true),bindFlyout,closed:()=>{pointerOnFlyout=false;},edge:()=>side.getBoundingClientRect().left+(parseFloat(getComputedStyle(side).getPropertyValue('--rrta-rail-expanded-width'))||258)};
+  }
   function boot(){if(currentPage==='training-matrix.html'){document.documentElement.classList.remove('rrta-nav-pending');document.documentElement.classList.add('rrta-nav-ready');return true}const nav=window.RRTAPlatformNavigation;if(!nav)return false;addSharedPolish();const type=document.body.dataset.portalNav||((location.pathname||'').toLowerCase().includes('learner')?'learner':'academy');document.body.dataset.portalNav=type;const side=ensureSide(type);if(!side)return false;side.classList.add('portal-side');const shell=side.closest('.shell,.portal-shell,.rrta-generated-shell');shell?.classList.add('portal-shell-standard');brand(side,type);const page=(location.pathname.split('/').pop()||'').toLowerCase();
 const active=href=>{
  const current=new URL(location.href),u=new URL(href,location.href);
@@ -76,7 +129,7 @@ const active=href=>{
  if(p==='staff-access.html')return (u.hash||'#team')===(current.hash||'#team');
  return !u.hash||u.hash===current.hash;
 };
-const link=(l,i,h)=>`<a class="portal-nav-link${active(h)?' active':''}" href="${h}"${active(h)?' aria-current="page"':''}>${nav.icon(i)}<span>${l}</span></a>`;const html=nav.menus[type].map(x=>x.type==='section'?`<div class="portal-nav-label">${x.label}</div>`:x.type==='link'?link(x.label,x.icon,x.href):x.type==='group'?`<div class="portal-nav-group${x.items.some(z=>active(z[2]))?' current':''}"><button class="portal-nav-parent${x.items.some(z=>active(z[2]))?' active':''}" type="button">${nav.icon(x.icon)}<span>${x.label}</span><span class="portal-nav-chevron">›</span></button><template class="portal-nav-template">${x.items.map(z=>link(z[0],z[1],z[2])).join('')}</template></div>`:'').join('');side.querySelectorAll(':scope > .portal-nav,:scope > .portal-nav-label,:scope > .portal-nav-group,:scope > .rrta-account-panel,:scope > .rrta-shared-brand').forEach(n=>n.remove());const wrap=document.createElement('div');wrap.innerHTML=`<div class="portal-nav-label">${type==='academy'?'Training & Compliance':'RRT Learner Portal'}</div><nav class="portal-nav">${html}</nav>`;let spacer=side.querySelector(':scope > .spacer');if(!spacer){spacer=document.createElement('div');spacer.className='spacer';side.appendChild(spacer)}while(wrap.firstChild)side.insertBefore(wrap.firstChild,spacer);let fly=null,open=null;const close=()=>{fly?.remove();fly=null;open?.classList.remove('open');open?.querySelector('[aria-expanded]')?.setAttribute('aria-expanded','false');open=null};side.querySelectorAll('.portal-nav-parent').forEach(btn=>btn.onclick=e=>{e.stopPropagation();const g=btn.closest('.portal-nav-group');if(open===g)return close();close();g.classList.add('open');open=g;btn.setAttribute('aria-expanded','true');fly=document.createElement('div');fly.className='portal-nav-global-flyout';fly.innerHTML=g.querySelector('.portal-nav-template').innerHTML;document.body.appendChild(fly);syncNavigation();const r=btn.getBoundingClientRect();fly.style.left=Math.max(8,Math.min(r.right+10,innerWidth-fly.offsetWidth-8))+'px';fly.style.top=Math.max(8,Math.min(r.top-4,innerHeight-fly.offsetHeight-10))+'px'});document.addEventListener('click',e=>{if(!e.target.closest('.portal-nav-global-flyout')&&!e.target.closest('.portal-nav-group'))close()},{once:false});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&open){const btn=open.querySelector('.portal-nav-parent');close();btn?.focus()}});window.addEventListener('resize',close);account(side);if(type==='academy')compactAcademyHeader(side);
+const link=(l,i,h)=>`<a class="portal-nav-link${active(h)?' active':''}" href="${h}"${active(h)?' aria-current="page"':''}>${nav.icon(i)}<span>${l}</span></a>`;const html=nav.menus[type].map(x=>x.type==='section'?`<div class="portal-nav-label">${x.label}</div>`:x.type==='link'?link(x.label,x.icon,x.href):x.type==='group'?`<div class="portal-nav-group${x.items.some(z=>active(z[2]))?' current':''}"><button class="portal-nav-parent${x.items.some(z=>active(z[2]))?' active':''}" type="button">${nav.icon(x.icon)}<span>${x.label}</span><span class="portal-nav-chevron">›</span></button><template class="portal-nav-template">${x.items.map(z=>link(z[0],z[1],z[2])).join('')}</template></div>`:'').join('');side.querySelectorAll(':scope > .portal-nav,:scope > .portal-nav-label,:scope > .portal-nav-group,:scope > .rrta-account-panel,:scope > .rrta-shared-brand').forEach(n=>n.remove());const wrap=document.createElement('div');wrap.innerHTML=`<div class="portal-nav-label">${type==='academy'?'Training & Compliance':'RRT Learner Portal'}</div><nav class="portal-nav">${html}</nav>`;let spacer=side.querySelector(':scope > .spacer');if(!spacer){spacer=document.createElement('div');spacer.className='spacer';side.appendChild(spacer)}while(wrap.firstChild)side.insertBefore(wrap.firstChild,spacer);let fly=null,open=null,rail=null;const close=()=>{fly?.remove();fly=null;rail?.closed();open?.classList.remove('open');open?.querySelector('[aria-expanded]')?.setAttribute('aria-expanded','false');open=null};side.querySelectorAll('.portal-nav-parent').forEach(btn=>btn.onclick=e=>{e.stopPropagation();const g=btn.closest('.portal-nav-group');if(open===g)return close();close();rail?.expand();g.classList.add('open');open=g;btn.setAttribute('aria-expanded','true');fly=document.createElement('div');fly.className='portal-nav-global-flyout';fly.innerHTML=g.querySelector('.portal-nav-template').innerHTML;document.body.appendChild(fly);rail?.bindFlyout(fly);syncNavigation();const r=btn.getBoundingClientRect();fly.style.left=Math.max(8,Math.min((rail?rail.edge():r.right)+8,innerWidth-fly.offsetWidth-8))+'px';fly.style.top=Math.max(8,Math.min(r.top-4,innerHeight-fly.offsetHeight-10))+'px';if(e.detail===0&&rail)fly.querySelector('a')?.focus()});document.addEventListener('click',e=>{if(!e.target.closest('.portal-nav-global-flyout')&&!e.target.closest('.portal-nav-group'))close()},{once:false});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&open){const btn=open.querySelector('.portal-nav-parent');close();btn?.focus()}});window.addEventListener('resize',close);account(side);if(type==='academy'){compactAcademyHeader(side);rail=installAcademyRail(side,shell,close,()=>fly);}
   if(type==='learner'){
     // The Staff Access entry is granted by role or the independent RRT compliance permission.
     // This is navigation only: database RLS and the destination page enforce access.
