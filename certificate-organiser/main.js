@@ -1,7 +1,7 @@
 const JSZip = window.JSZip;
-import { dateUK, shiftYears, csvCell, safe, FIELDS } from "./core.js";
+import { dateUK, shiftYears, csvCell, safe, FIELDS } from "./core.js?v=openreach2";
 import { prepareImage, loadImage, thumbnail, toBlob, openPdf, renderPage, pageText, cut, rotate, enhance, copy, upscaled, canvas as newCanvas } from "./media.js";
-import { readItem, ocr, onOcrProgress, stopOcr, rules, areaValue } from "./reader.js";
+import { readItem, ocr, onOcrProgress, stopOcr, rules, areaValue } from "./reader.js?v=openreach2";
 import { applyReading, extractionSummary, stateOf, activeFlags, confirmProblems, courseOf, evidenceName, defaultBaseName, planExport, buildZip, peopleFor, FIELD_LABELS, isResolved, parseMapping, DEFAULT_MAPPING, REGISTER_FIELDS } from "./records.js";
 import { cardFacts, suggestMerges, suggestionKey } from "./suggest.js";
 import { nameFragment } from "./swqr.js";

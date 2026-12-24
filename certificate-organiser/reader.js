@@ -1,6 +1,6 @@
 // Local OCR (tesseract.js, runs in a Web Worker in this browser) and the reading pipeline.
 const createWorker = (...args) => window.Tesseract.createWorker(...args);
-import { extract, combine, needsSecondPass, recognise, dateUK, FIELDS, reconcileName, wordConfidence, nameProblem } from "./core.js";
+import { extract, combine, needsSecondPass, recognise, dateUK, FIELDS, reconcileName, wordConfidence, nameProblem } from "./core.js?v=openreach2";
 import { loadImage, scaled, upscaled, rotate, cut, openPdf, renderPage, pageContent } from "./media.js";
 import { learnerFromOcr, detectCitation } from "./citation.js";
 import { linesText } from "./textlayout.js";
@@ -75,7 +75,7 @@ export function areaValue(field, raw, labelledOnly = false) {
   const t = String(raw || "").trim();
   if (!t) return "";
   if (["issue", "expiry", "pass"].includes(field)) {
-    const labels = { issue: "date\\s+of\\s+issue|issue\\s+date|issued\\s+on|presented\\s+on|awarded", expiry: "expiry(?:\\s+date)?|expires|expiring|valid\\s+until", pass: "date\\s+assessed|assessment\\s+date|pass\\s+date|completed\\s+on" };
+    const labels = { issue: "date\\s+of\\s+accreditation|accreditation\\s+date|date\\s+of\\s+issue|issue\\s+date|issued\\s+on|presented\\s+on|awarded", expiry: "(?:accreditation\\s+)?expiry(?:\\s+date)?|expires|expiring|valid\\s+until", pass: "date\\s+assessed|assessment\\s+date|pass\\s+date|completed\\s+on" };
     const datePattern = "(\\d{1,2}\\s*[./-]\\s*\\d{1,2}\\s*[./-]\\s*\\d{4}|\\d{1,2}(?:st|nd|rd|th)?\\s+[A-Za-z]{3,9}\\s+\\d{4})";
     const labelled = [...t.matchAll(new RegExp("\\b(?:"+labels[field]+")\\s*[:–-]?\\s*"+datePattern,"gi"))].map(m=>dateUK(m[1].replace(/\s*([./-])\s*/g,"$1"))).filter(Boolean);
     const distinct = [...new Set(labelled)];
@@ -126,21 +126,21 @@ export async function readItem(item, { shouldStop = () => false, onStep = () => 
       await step("Reading names and accreditations");
       first = extract(text, { words: usedOcr ? words : null, layout: usedOcr ? null : layout });
       // A Citation text layer gets a targeted learner-area OCR below instead of a sparse full-page pass.
-      if (needsSecondPass(first) && !shouldStop() && !(first.meta?.template && !usedOcr)) {
+      if (needsSecondPass(first) && !shouldStop() && !(first.meta?.template?.startsWith("Citation") && !usedOcr)) {
         await step("High-resolution OCR pass");
         const c = await renderPage(doc, 1, { scale: 3 });
-        const r = await ocr(upscaled(c, 3600, "grayscale(1) contrast(1.35)"), { psm: "11" });
+        const r = await ocr(upscaled(c, 3600, "grayscale(1) contrast(1.35)"), { psm: first.meta?.template?.startsWith("Openreach") ? "6" : "11" });
         raw += "\n" + r.text;
         const second = extract(r.text, { words: r.words });
         // A Citation template read from the text layer is anchored; sparse OCR (psm 11) loses line
         // order, so it may fill gaps but must not replace anchored values or the learner name.
-        if (first.meta?.template) for (const k of Object.keys(second.values)) if (first.values[k] || k === "name") second.values[k] = "";
+        if (first.meta?.template?.startsWith("Citation")) for (const k of Object.keys(second.values)) if (first.values[k] || k === "name") second.values[k] = "";
         first = combine(first, second);
         page = c;
         info.steps.push("High-resolution local OCR pass");
       }
       // Citation: if the text layer has no usable learner name, OCR the learner area locally.
-      if (first.meta?.template && !usedOcr && !shouldStop() && (!first.values.name || first.flags.name)) {
+      if (first.meta?.template?.startsWith("Citation") && !usedOcr && !shouldStop() && (!first.values.name || first.flags.name)) {
         await step("OCR learner name area");
         page ??= await renderPage(doc, 1, { scale: 3 });
         const box = first.meta.learnerBox;
@@ -167,7 +167,7 @@ export async function readItem(item, { shouldStop = () => false, onStep = () => 
         } catch {}
       }
       // Citation brand printed only as a logo: look for it with local OCR of the top of the page.
-      if (first.meta?.template && !first.values.body && !shouldStop()) {
+      if (first.meta?.template?.startsWith("Citation") && !first.values.body && !shouldStop()) {
         try {
           await step("OCR provider logo area");
           page ??= await renderPage(doc, 1, { scale: 2 });
@@ -194,10 +194,10 @@ export async function readItem(item, { shouldStop = () => false, onStep = () => 
     first = extract(r.text, { words: r.words });
     if (needsSecondPass(first) && !shouldStop()) {
       await step("High-resolution OCR pass");
-      const r2 = await ocr(upscaled(c, 3600, "grayscale(1) contrast(1.35)"), { psm: "11" });
+      const r2 = await ocr(upscaled(c, 3600, "grayscale(1) contrast(1.35)"), { psm: first.meta?.template?.startsWith("Openreach") ? "6" : "11" });
       raw += "\n" + r2.text;
       const second = extract(r2.text, { words: r2.words });
-      if (first.meta?.template) for (const k of Object.keys(second.values)) if (first.values[k] || k === "name") second.values[k] = "";
+      if (first.meta?.template?.startsWith("Citation")) for (const k of Object.keys(second.values)) if (first.values[k] || k === "name") second.values[k] = "";
       first = combine(first, second);
       info.steps.push("High-resolution local OCR pass");
     }
@@ -221,7 +221,7 @@ export async function readItem(item, { shouldStop = () => false, onStep = () => 
   // Provider-specific local reading zones: only missing labelled dates, no inferred dates.
   if (page && !shouldStop() && (!first.values.issue || !first.values.expiry)) {
     const provider = String(first.values.body || "") + " " + raw;
-    const zone = /smart\s*awards|openreach/i.test(provider) ? [0.28,0.68,0.62,0.26] :
+    const zone = first.meta?.template?.startsWith("Openreach") ? [0.13,0.36,0.74,0.36] : /smart\s*awards|openreach/i.test(provider) ? [0.28,0.68,0.62,0.26] :
       /ihasco|citation/i.test(provider) ? [0.36,0.57,0.58,0.25] :
       /IPAF/i.test(provider) ? [0.18,0.38,0.64,0.45] : null;
     if (zone) {
@@ -230,7 +230,7 @@ export async function readItem(item, { shouldStop = () => false, onStep = () => 
         const z = await ocr(upscaled(cut(page,zone),2400,"grayscale(1) contrast(1.3)"),{psm:"6",deskew:false});
         info.steps.push("Local OCR of the provider date area");
         for(const field of ["issue","expiry"]) {
-          if(first.values[field]) continue;
+          if(first.values[field]||/Different printed/.test(first.flags[field]||"")) continue;
           const value=areaValue(field,z.text,true);
           if(value){first.values[field]=value;first.flags[field]="Read from provider date area — check";}
         }
@@ -240,8 +240,8 @@ export async function readItem(item, { shouldStop = () => false, onStep = () => 
   }
   // Recover explicitly labelled dates from the full text and rendered OCR, not arbitrary dates.
   for(const field of ["issue","expiry","pass"]) {
-    if(first.values[field]) continue;
-    const label = {issue:/date\s+of\s+issue|issue\s+date|presented\s+on|awarded/i,expiry:/expiry|expires|valid\s+until/i,pass:/date\s+assessed|assessment\s+date|pass\s+date/i}[field];
+    if(first.values[field]||/Different printed/.test(first.flags[field]||"")) continue;
+    const label = {issue:/date\s+of\s+accreditation|accreditation\s+date|date\s+of\s+issue|issue\s+date|presented\s+on|awarded/i,expiry:/expiry|expires|valid\s+until/i,pass:/date\s+assessed|assessment\s+date|pass\s+date/i}[field];
     if(!label.test(raw)) continue;
     const value=areaValue(field,raw,true);
     if(value){first.values[field]=value;first.flags[field]="Recovered from document text — check";}
@@ -263,6 +263,10 @@ export async function readItem(item, { shouldStop = () => false, onStep = () => 
 
 
   for (const k of ["name", "expiry"]) if (first.values[k] && first.flags[k] === "missing") delete first.flags[k];
+  if (first.values.issue && first.values.expiry) {
+    const order=v=>v.split(".").reverse().join("");
+    if(order(first.values.issue)>order(first.values.expiry))first.flags.issue=first.flags.expiry="Issue date is after expiry date — check";
+  }
   if (raw.replace(/\s/g, "").length < 25) first.flags.content = "Almost no text found — is this a certificate?";
   info.template = first.meta?.template || first.meta?.kind || "";
   if (first.meta?.swqr) { const sw = first.meta.swqr; if (sw.registrations.length) info.notes.push("Registration number" + (sw.registrations.length > 1 ? "s: " : ": ") + sw.registrations.join(", ")); for (const r of sw.rejected) info.notes.push("Rejected: " + r); for (const n of sw.notes) info.notes.push(n); }

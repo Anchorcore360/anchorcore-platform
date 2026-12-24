@@ -1,5 +1,5 @@
 // Record state helpers and the export planner. Pure functions, no DOM.
-import { safe, unique, csvCell, dateUK, REQUIRED, FIELDS } from "./core.js";
+import { safe, unique, csvCell, dateUK, REQUIRED, FIELDS } from "./core.js?v=openreach2";
 import { groupPeople, personKey } from "./people.js";
 import { buildXlsx } from "./writers.js";
 import { nameFragment } from "./swqr.js";

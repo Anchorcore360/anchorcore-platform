@@ -181,6 +181,74 @@ const year = d => +String(d).split(".")[2];
 const ord = d => { const [a, b, c] = String(d).split(".").map(Number); return c * 10000 + b * 100 + a; };
 
 /**
+ * Openreach accreditation certificates: the learner is printed between the
+ * certificate heading and "The above delegate", not next to a Name label.
+ * Read the printed module and labelled dates; never derive an expiry or use
+ * the accrediting person's NOPS ID as the certificate/learner identifier.
+ */
+export function parseOpenreachAccreditation(text, layout = null) {
+  const raw=String(text||"");
+  const ordered=Array.isArray(layout)?layout.map(l=>l.text||"").join("\n"):"";
+  const source=[ordered,raw].filter(Boolean);
+  const heading=/\b(?:accreditation\s+certificate|certificate\s+of\s+accreditation)\b/i;
+  const provider=/\bopenreach\b/i;
+  const templateLabels=/date\s+of\s+accreditation/i.test(raw+" "+ordered)&&/accreditation\s+expiry\s+date/i.test(raw+" "+ordered)&&/certification\s*id/i.test(raw+" "+ordered);
+  if(!heading.test(raw+" "+ordered)||!provider.test(raw+" "+ordered)&&!templateLabels)return null;
+  // Other Openreach layouts use a different heading/learner arrangement.
+  if(!/the\s+above\s+delegate\b/i.test(raw+" "+ordered)&&!templateLabels&&!(/date\s+of\s+accreditation/i.test(raw+" "+ordered)&&/accreditation\s+expiry\s+date/i.test(raw+" "+ordered)))return null;
+  const out={name:"",title:"",issue:"",expiry:"",id:"",assessor:"",reasons:{},flags:{}};
+  const clean=s=>String(s||"").replace(/[ \t\u00a0]+/g," ").trim();
+  const readableName=s=>{const n=clean(s);return !nameProblem(n)&&!/(?:openreach|operative|delegate|assessor|accredited|status|maintenance|excavation|nops)/i.test(n)?n:"";};
+  // Prefer the visually ordered text when a PDF content stream is out of order.
+  for(const t of source) {
+    const match=t.match(/\b(?:accreditation\s+certificate|certificate\s+of\s+accreditation)\s*[:–-]?\s*([\p{L}\p{M}'’.\- \t\r\n]{3,90}?)\s*(?=the\s+above\s+delegate\b)/iu);
+    const name=readableName(match?.[1]?.replace(/\s+/g," "));
+    if(name){out.name=name;break;}
+  }
+  const titles=[];
+  for(const t of source){
+    // Restrict code recognition to the qualification section, before the dates.
+    // This excludes ID numbers, assessor NOPS references and later footer text.
+    const h=t.search(heading);if(h<0)continue;
+    const beforeDates=t.slice(h).split(/date\s+of\s+accreditation|accreditation\s+expiry\s+date|certification\s*id|the\s+person\s+that\s+accredited/i)[0];
+    const section=beforeDates.split(/following\s+accreditation\s*[:.–-]?/i).at(-1);
+    const re=/\b(Q\s*\d{2,3}|S\s*0{0,2}[5-9]|K\s*\d{1,2}|CD\s*\d{1,2})\b(?:[ \t]*[-–:]?[ \t]*([^\n\r]{0,100}))?/gi;
+    for(const m of section.matchAll(re)){
+      const code=m[1].replace(/\s+/g,"").toUpperCase();
+      // A code by itself is enough to identify the module; use only text next
+      // to that code rather than generating a qualification description.
+      const description=clean(m[2]).replace(/^[–:\-\s]+|[.\s]+$/g,"");
+      const title=description&&/\p{L}/u.test(description)&&!/(?:date|certificate|delegate|assessor|NOPS|Openreach)/i.test(description)?code+" "+description:code;
+      titles.push({code,title});
+    }
+  }
+  const codes=[...new Set(titles.map(x=>x.code))];
+  if(codes.length===1)out.title=titles.filter(x=>x.code===codes[0]).sort((a,b)=>b.title.length-a.title.length)[0].title;
+  else if(codes.length>1)out.flags.accreditations="Several Openreach module codes read — check the certificate";
+  const datePattern="(\\d{1,2}\\s*[./-]\\s*\\d{1,2}\\s*[./-]\\s*\\d{4}|\\d{1,2}(?:st|nd|rd|th)?\\s+[A-Za-z]{3,9}\\s+\\d{4})";
+  function collectDate(labels,field) {
+    const matches=source.flatMap(t=>[...t.matchAll(new RegExp("\\b(?:"+labels+")\\s*[:–-]?\\s*"+datePattern,"gi"))].map(m=>dateUK(m[1].replace(/\s*([./-])\s*/g,"$1"))).filter(Boolean));
+    const distinct=[...new Set(matches)];
+    if(distinct.length===1)out[field]=distinct[0];else if(distinct.length>1)out.flags[field]="Different printed "+field+" dates read — check";
+  }
+  collectDate("date\\s+of\\s+accreditation|accreditation\\s+date|date\\s+of\\s+issue|issue\\s+date","issue");
+  collectDate("accreditation\\s+expiry\\s+date|expiry\\s+date|date\\s+of\\s+expiry|expiry","expiry");
+  const ids=source.flatMap(t=>[...t.matchAll(/\bcertification\s*id\s*[:–-]?\s*([A-Z]{2,16}[ \t]*\d{2,14}|[A-Z0-9][A-Z0-9/-]{3,40})\b/gi)].map(m=>m[1].replace(/\s+/g,"").toUpperCase()).filter(x=>/\d/.test(x)));
+  const distinctIds=[...new Set(ids)];
+  if(distinctIds.length===1)out.id=distinctIds[0];else if(distinctIds.length>1)out.flags.id="Different certification IDs read — check";
+  for(const t of source){
+    const m=t.match(/the\s+person\s+that\s+accredited\s+this\s+delegate\s+was\s+([\p{L}\p{M}'’.\- \t]{3,80}?)(?=\s*[,;\n]|\s*NOPS\s*ID)/iu);
+    const name=readableName(m?.[1]);if(name){out.assessor=name;break;}
+  }
+  if(!out.name)out.reasons.name="Learner should appear between the accreditation certificate heading and the delegate statement";
+  if(!out.title)out.reasons.accreditations="Openreach module code not read — verify the printed code";
+  if(!out.issue)out.reasons.issue="Date of Accreditation not read — verify the printed date";
+  if(!out.expiry)out.reasons.expiry="Accreditation Expiry Date not read — verify the printed date";
+  if(!out.id)out.reasons.id="Certification ID not read — verify the printed ID";
+  return out;
+}
+
+/**
  * Extract record values plus per-field flags. `words` are OCR words with confidences
  * (omit for PDF text layers, which are read exactly).
  */
@@ -192,7 +260,17 @@ export function extract(text, { words = null, layout = null } = {}) {
   const values = { name: r.name, body, id: r.id, issue: r.issue, expiry: r.expiry, assessor: r.assessor, pass: r.pass, location: "", userid: "" };
   const flags = {};
   const meta = { template: "", reasons: {}, learnerBox: null, employer: "" };
-  const cit = parseCitation(t, layout);
+  const openreach = parseOpenreachAccreditation(t, layout);
+  if(openreach){
+    meta.template="Openreach accreditation certificate";
+    meta.reasons={...openreach.reasons};body=values.body="Openreach";
+    for(const k of ["name","issue","expiry","id","assessor"])values[k]=openreach[k];
+    accreditations=openreach.title?[{title:openreach.title,uncertain:false}]:[];
+    Object.assign(flags,openreach.flags);
+    if(!values.issue&&!flags.issue)flags.issue="Date of Accreditation not read — check";
+    if(!values.id&&!flags.id)flags.id="Certification ID not read — check";
+  }
+  const cit = openreach?null:parseCitation(t, layout);
   if (cit) {
     // Citation certificate of completion: anchored reading replaces the generic guesses.
     meta.template = "Citation certificate of completion" + (cit.brand ? "" : " (layout only, provider name not found in text)");
@@ -236,14 +314,14 @@ export function extract(text, { words = null, layout = null } = {}) {
   else if (cit?.nameNote) flags.name = cit.nameNote;
   else if (low(values.name)) flags.name = "Low reading confidence — check spelling";
 
-  if (!accreditations.length) flags.accreditations = "missing";
+  if (!accreditations.length && !flags.accreditations) flags.accreditations = "missing";
   else if (flags.accreditations) {}
   else if (meta.swqr?.notes.length) flags.accreditations = meta.swqr.notes.join("; ");
   else if (accreditations.some(a => a.uncertain)) flags.accreditations = "Title inferred from wording — check";
   else if (accreditations.some(a => low(a.title))) flags.accreditations = "Low reading confidence — check";
 
   const expiries = [...new Set([...t.matchAll(new RegExp("(?:expiry date|expiration date|date of expiry|expiry|expires|valid until|valid to)\\s*[:\\-]?\\s*" + DATE.source, "gi"))].map(m => dateUK(m[1])).filter(Boolean))];
-  if (!values.expiry) flags.expiry = "missing";
+  if (!values.expiry && !flags.expiry) flags.expiry = "missing";
   else if (expiries.length > 1 && !(unitDates.length && unitDates.length === accreditations.length)) flags.expiry = "Several expiry dates printed: " + expiries.join(", ");
   for (const k of ["issue", "expiry", "pass"]) {
     const v = values[k];
@@ -275,18 +353,30 @@ export function extract(text, { words = null, layout = null } = {}) {
  * disagreement keeps the more certain value and flags it.
  */
 export function combine(a, b) {
+  const anchored = x=>x.meta?.template?.startsWith("Openreach");
+  if(anchored(b)&&!anchored(a))return combine(b,a);
+  if(anchored(a)&&!anchored(b)){
+    // Sparse OCR without the template heading is not sufficient evidence for
+    // a recipient, module or certification ID. Keep only labelled date recovery.
+    b={...b,values:{...b.values,name:"",body:"",id:"",assessor:"",issue:"",expiry:""},accreditations:[]};
+  }
   const values = { ...a.values }, flags = { ...a.flags };
   const lowFlag = f => !f || /confidence/i.test(f);
   for (const k of FIELDS) {
     const va = a.values[k], vb = b.values[k];
     if (!vb) continue;
+    if (!va && anchored(a) && /Different printed|Different certification/.test(a.flags[k]||"")) continue;
     if (!va) { values[k] = vb; if (b.flags[k]) flags[k] = b.flags[k]; else delete flags[k]; continue; }
     if (alnum(va) === alnum(vb)) { if (lowFlag(a.flags[k]) || lowFlag(b.flags[k])) delete flags[k]; continue; }
     if (a.flags[k] && !b.flags[k]) { values[k] = vb; flags[k] = "Readings disagree (also read “" + va + "”) — check"; }
     else flags[k] = "Readings disagree (also read “" + vb + "”) — check";
   }
   let accreditations = a.accreditations;
-  if (!accreditations.length && b.accreditations.length) {
+  if (anchored(a)&&anchored(b)&&a.accreditations.length&&b.accreditations.length&&a.accreditations.map(x=>normTitle(x.title).split(" ")[0]).join("|")!==b.accreditations.map(x=>normTitle(x.title).split(" ")[0]).join("|")){
+    flags.accreditations="Different Openreach module codes read — check";
+  } else if (anchored(a)&&/Several Openreach/.test(a.flags.accreditations||"")) {
+    // Do not let a second reading clear a conflict from the original evidence.
+  } else if (!accreditations.length && b.accreditations.length) {
     accreditations = b.accreditations;
     if (b.flags.accreditations) flags.accreditations = b.flags.accreditations; else delete flags.accreditations;
   } else if (accreditations.length && b.accreditations.length && lowFlag(a.flags.accreditations) &&
