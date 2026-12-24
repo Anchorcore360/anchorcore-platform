@@ -182,3 +182,39 @@ body[data-cert-workspace] .cert-evidence-dialog{background:var(--cert-surface);c
 .cert-evidence-details dd{margin:0;overflow-wrap:anywhere;font-weight:600}
 .cert-evidence-details h3{margin:0 0 5px;font-size:15px}
 @media(max-width:850px){body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-header-controls{width:auto}body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-queue-actions{margin-left:0}.cert-evidence-details{display:none}}
+
+/* Two stages: a visual batch gallery first, then the existing editable matrix. */
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-stage-nav{display:flex;align-items:center;gap:6px;flex-shrink:0;flex-wrap:wrap;padding:4px 7px;background:var(--cert-surface);border:1px solid var(--cert-line);border-radius:7px}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-stage-nav .cert-step{display:inline-flex;align-items:center;gap:7px;padding:5px 9px;border:1px solid transparent;border-radius:6px;min-height:31px;background:transparent;color:var(--cert-muted);font:650 12px system-ui,sans-serif;cursor:pointer;text-align:left}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-stage-nav .cert-step[aria-current="step"]{background:var(--cert-icon-bg);border-color:var(--cert-icon);color:var(--cert-icon)}
+.cert-step-number{width:21px;height:21px;display:grid;place-items:center;border:1px solid currentColor;border-radius:50%;font-size:11px;font-weight:750;flex-shrink:0}
+.cert-step[aria-current="step"] .cert-step-number{background:var(--cert-red);border-color:var(--cert-red);color:white}
+.cert-step-count{font-size:10px;font-weight:600;color:var(--cert-muted);white-space:nowrap}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel #certContinue{margin-left:auto;min-height:31px!important;padding:6px 11px!important;font-size:12px!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-batch-status{flex-shrink:0}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-batch-status #smartMessage{padding:0 4px!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-gallery-panel{flex:1;min-height:260px;min-width:0;display:flex;flex-direction:column;background:var(--cert-surface);border:1px solid var(--cert-line);border-radius:8px;overflow:hidden}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel #certGalleryPanel[hidden],body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel #certReviewPanel[hidden],body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel #certGalleryEmpty[hidden],body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel #certContinue[hidden]{display:none!important}
+.cert-gallery-heading{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--cert-line);flex-shrink:0}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-gallery-heading h2{font-size:15px!important;color:var(--cert-ink)!important;margin:0!important;font-weight:750}
+.cert-gallery-heading p{font-size:11px;color:var(--cert-muted);margin:3px 0 0}
+#certGalleryStatus{font-size:11px;color:var(--cert-muted);font-weight:650;text-align:right}
+.cert-gallery-scroll{flex:1;min-height:0;overflow:auto;padding:10px;overflow-anchor:none;background:var(--cert-bg)}
+.cert-gallery-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(210px,100%),1fr));gap:11px;align-items:start}
+.cert-gallery-card{min-width:0;background:var(--cert-surface);border:1px solid var(--cert-line);border-radius:8px;overflow:hidden;box-shadow:var(--cert-shadow)}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-gallery-image{display:flex!important;align-items:center;justify-content:center;background:#e8edf0!important;color:#52606d!important;border:0!important;border-bottom:1px solid var(--cert-line)!important;border-radius:0!important;padding:8px!important;width:100%;height:190px;cursor:zoom-in!important;box-shadow:none!important;overflow:hidden;position:relative}
+body[data-cert-workspace] .cert-gallery-image img{display:block;width:100%;height:100%;object-fit:contain}
+body[data-cert-workspace] .cert-gallery-image:hover{outline:2px solid var(--cert-red);outline-offset:-2px}
+body[data-cert-workspace] .cert-gallery-image span{font-size:13px;font-weight:700}
+.cert-gallery-copy{padding:8px 10px;min-height:73px}
+.cert-gallery-copy strong{display:block;font-size:12px;line-height:1.4;color:var(--cert-ink);overflow-wrap:anywhere}
+.cert-gallery-copy small{display:block;color:var(--cert-muted);font-size:10px;margin-top:4px}
+.cert-gallery-copy .cert-card-status{font-weight:700;color:var(--cert-success)}
+.cert-gallery-copy .cert-card-status.is-reading{color:var(--cert-warning)}
+.cert-gallery-copy .cert-gallery-card-actions{display:flex;gap:5px;margin-top:5px;align-items:center}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-gallery-copy .btn{font-size:10px!important;padding:4px 7px!important;color:var(--cert-ink)!important;background:var(--cert-surface)!important;border:1px solid var(--cert-line)!important;border-radius:5px!important;box-shadow:none!important}
+.cert-gallery-empty{border:2px dashed var(--cert-line);border-radius:10px;background:var(--cert-surface);text-align:center;padding:42px 14px;color:var(--cert-ink);display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:200px}
+.cert-gallery-empty strong{font-size:15px}
+.cert-gallery-empty p{font-size:12px;color:var(--cert-muted);margin:6px 0 0}
+@media(min-width:1450px){body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-gallery-image{height:220px}.cert-gallery-grid{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}}
+@media(max-width:520px){.cert-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-gallery-image{height:145px}.cert-step-count{display:none}body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-stage-nav .cert-step{font-size:11px}}
