@@ -1,0 +1,151 @@
+<!doctype html><html lang="en"><head><script>document.documentElement.classList.add("rrta-nav-pending","smart-full")</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TEST ONLY - RRTA Workbench QA</title><link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="portal-navigation.css?v=20261127-workspace"><style>:root{--red:#b20f22;--ink:#18202a;--muted:#667085;--line:#d9dee5;--bg:#f4f6f8}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink)}.shell{display:grid;grid-template-columns:258px minmax(0,1fr);min-height:100vh}.side{position:sticky;top:0;height:100vh;background:linear-gradient(180deg,#151a22,#1e2530);padding:16px 12px;display:flex;flex-direction:column}.brand{padding:5px 10px 16px;border-bottom:1px solid rgba(255,255,255,.08)}.brand img{width:158px;filter:brightness(0) invert(1)}.spacer{flex:1}.main{min-width:0}.topbar{height:66px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;padding:0 28px;justify-content:space-between}.content{max-width:1500px;margin:0 auto;padding:26px 30px 60px}.page-head{margin-bottom:18px}.page-head h1{margin:5px 0 6px}.muted{color:var(--muted)}.panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px;box-shadow:0 10px 24px rgba(18,24,33,.05)}.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.step{border:1px solid #e1e5e9;border-radius:10px;padding:14px}.step:nth-child(1){background:#fff5f3;border-color:#edd7d3}.step:nth-child(2){background:#eef4fb;border-color:#d7e1ee}.step:nth-child(3){background:#f1faf4;border-color:#d5e9dc}.step strong{display:block;margin-bottom:5px}.actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.sheet-panel{background:#fbfdff;border-color:#d8e3ef}.cert-panel{background:#fbfefc;border-color:#d7e9dd}.review-panel{background:#fffdf8;border-color:#eadfca}.drop{border:1px dashed #b8c1ca;border-radius:10px;padding:18px;background:rgba(255,255,255,.72)}.drop input{display:block;margin-top:9px}.limits{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:14px}.limit{padding:11px 12px;border-radius:9px;background:#f7f9fc;border:1px solid #e1e6ed}.limit strong{display:block;font-size:12px;margin-bottom:3px}.limit span{font-size:11px;color:#667085}.preview{overflow:auto;max-height:520px;margin-top:14px}.preview table{width:100%;border-collapse:collapse;font-size:12px}.preview th,.preview td{padding:9px;border-bottom:1px solid #e5e7eb;text-align:left;white-space:nowrap}.ok{color:#176b37;font-weight:800}.warn{color:#8a6100;font-weight:800}.bad{color:#b42318;font-weight:800}.summary{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px;font-size:13px}.hidden{display:none!important}@media(max-width:1000px){.shell{grid-template-columns:1fr}.side{position:relative;height:auto}.limits{grid-template-columns:1fr 1fr}}@media(max-width:850px){.steps{grid-template-columns:1fr}.content{padding:20px 14px}}@media(max-width:550px){.limits{grid-template-columns:1fr}}</style><link rel="stylesheet" href="rrta-uniform-ui.css?v=20260922-4"><style>[hidden]{display:none!important}.smart-preview{max-height:65vh}.smart-preview th{position:sticky;top:0;background:#f3f5f7;z-index:2}.smart-preview td{vertical-align:top;white-space:normal;min-width:120px}.smart-preview td:first-child{min-width:50px}.smart-preview td:nth-child(2){min-width:180px;max-width:240px;overflow-wrap:anywhere}.smart-preview td:nth-child(3),.smart-preview td:nth-child(4){min-width:230px}.smart-preview input:not([type=checkbox]),.smart-preview select{width:100%;min-width:110px;padding:5px;font-size:12px}.smart-preview small{display:block;color:#667085;margin:4px 0}.smart-preview input[type=checkbox]{width:15px;height:15px}.smart-preview .btn{margin:3px;font-size:11px}.smart-preview label{display:flex;gap:5px;align-items:center;font-size:11px}#smartDrop{background:#f5f8fa}#smartTextDialog{border:1px solid #d9dee5;border-radius:10px;padding:18px}</style><style>
+html.smart-full body{overflow:hidden!important}
+html.smart-full #smartPanel{position:relative!important;inset:auto!important;z-index:auto;background:#f4f6f8;padding:10px!important;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+html.smart-full #smartPanel>.panel{display:flex;flex-direction:column;flex:1;min-height:0;min-width:0;margin:0!important;padding:10px!important;border-radius:8px;box-shadow:none;overflow:hidden}
+html.smart-full #smartPanel>.panel>h2{margin:0 0 4px;font-size:17px}
+html.smart-full #smartPanel>.panel>p.muted{display:none}
+html.smart-full #smartDrop{padding:7px 10px!important;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+html.smart-full #smartDrop input{margin:0!important;max-width:350px}
+html.smart-full #smartDrop p{margin:0;font-size:10px}
+html.smart-full #smartPanel .actions{margin-top:7px!important;gap:6px}
+html.smart-full #smartPanel .actions .btn{padding:6px 10px!important;min-height:32px!important}
+html.smart-full #smartMessage{margin:5px 0;font-size:12px}
+html.smart-full #smartArchiveErrors{max-height:75px!important;margin:3px 0}
+html.smart-full .smart-preview{flex:1;min-height:0;max-height:none!important;margin-top:5px;overflow:auto}
+html.smart-full .smart-preview table{table-layout:fixed;width:100%;min-width:1080px}
+html.smart-full .smart-preview th,html.smart-full .smart-preview td{padding:5px!important;min-width:0!important;max-width:none!important;font-size:11px;overflow-wrap:anywhere}
+html.smart-full .smart-preview th:nth-child(1){width:4%}
+html.smart-full .smart-preview th:nth-child(2){width:15%}
+html.smart-full .smart-preview th:nth-child(3){width:17%}
+html.smart-full .smart-preview th:nth-child(4){width:17%}
+html.smart-full .smart-preview th:nth-child(5){width:10%}
+html.smart-full .smart-preview th:nth-child(6){width:9%}
+html.smart-full .smart-preview th:nth-child(7),html.smart-full .smart-preview th:nth-child(8){width:10%}
+html.smart-full .smart-preview th:nth-child(9){width:8%}
+html.smart-full .smart-preview input:not([type=checkbox]),html.smart-full .smart-preview select{min-width:0!important;width:100%!important;max-width:100%;font-size:11px!important;padding:4px!important;height:30px!important}
+html.smart-full .smart-preview .btn{padding:4px 6px!important;min-height:24px!important;margin:2px!important;font-size:10px!important}
+html.smart-full .smart-preview small{font-size:10px;margin:2px 0}
+html.smart-full #smartFull{margin-left:auto}
+</style><style>.smart-workspace-head{display:flex;align-items:center;gap:12px;margin-bottom:6px}.smart-workspace-head h2{margin:0!important;font-size:17px}.smart-workspace-head #smartSpreadsheet{margin-left:auto}html.smart-full #smartPanel{padding:8px!important}html.smart-full .smart-preview table{min-width:1050px}html.smart-full .smart-preview th:nth-child(2){width:15%}html.smart-full .smart-preview td{line-height:1.3}</style><style id="smart-full-page-layout">
+html.smart-full,html.smart-full body{height:100%!important;min-height:0!important;overflow:hidden!important;margin:0!important}
+html.smart-full body[data-portal-nav] .shell,html.smart-full body[data-portal-nav] .shell.portal-shell-standard{display:block!important;grid-template-columns:none!important;width:100%!important;height:100dvh!important;min-height:0!important;max-width:none!important;margin:0!important;padding:0!important;overflow:hidden!important}
+html.smart-full body[data-portal-nav] .shell>aside,html.smart-full .shell>.portal-side,html.smart-full .shell>.side{display:none!important;visibility:hidden!important;width:0!important}
+html.smart-full body[data-portal-nav] .shell>.main{position:static!important;display:block!important;width:100%!important;height:100%!important;min-height:0!important;max-width:none!important;margin:0!important;padding:0!important;overflow:hidden!important;transform:none!important}
+html.smart-full body[data-portal-nav] .main>.topbar,html.smart-full .content>.page-head,html.smart-full .content>.actions,html.smart-full #spreadsheetPanel{display:none!important}
+html.smart-full body[data-portal-nav] .main>.content{display:flex!important;flex-direction:column!important;width:100%!important;height:100%!important;max-width:none!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important;transform:none!important}
+html.smart-full #smartPanel{display:flex!important;position:static!important;flex:1 1 0!important;width:100%!important;height:100%!important;min-height:0!important;max-width:none!important;margin:0!important;box-sizing:border-box!important}
+html.smart-full #smartPanel>.panel{height:100%!important;max-height:none!important;width:100%!important}
+html.smart-full .smart-preview{height:auto!important;max-height:none!important;min-height:0!important}
+html.smart-full .smart-workspace-head{flex-shrink:0}
+html.smart-full .smart-preview table{width:100%!important}
+.smart-preview th:first-child label{flex-direction:column;justify-content:center;align-items:center;gap:2px;white-space:nowrap;font-size:10px;line-height:1.2}.smart-preview th:first-child label input{flex-shrink:0;margin:0}.smart-preview th:first-child{min-width:58px;text-align:center}html.smart-full .smart-preview th:nth-child(1){width:5.5%;min-width:58px!important}html.smart-full .smart-preview th:nth-child(2){width:13.5%}</style><style>html.rrta-certificate-busy #smartMessage{cursor:progress}html.rrta-certificate-busy #smartMessage::before{content:"";display:inline-block;width:11px;height:11px;vertical-align:-1px;margin-right:7px;border:2px solid #b9c1c9;border-top-color:#263445;border-radius:50%;animation:rrtaCertSpin .8s linear infinite}@keyframes rrtaCertSpin{to{transform:rotate(360deg)}}@media(prefers-reduced-motion:reduce){html.rrta-certificate-busy #smartMessage::before{animation:none}}</style><link rel="stylesheet" href="rrta-workspace-theme.css?v=20261127-3"><link rel="stylesheet" href="certificate-workspace.css?v=20261224-workbench5"><style>html,body{height:100%;margin:0}#smartPanel{height:100dvh!important;display:flex;flex-direction:column}#smartPanel>.panel{flex:1;min-height:0}.cert-header{position:relative}.cert-header::after{content:"SYNTHETIC QA ONLY";color:#f8aaac;font-size:11px;position:absolute;bottom:2px;right:12px}</style></head><body data-rrta-theme="slate" data-rrta-workspace="matrix" data-cert-workspace="true"><div id="smartPanel"><section class="panel cert-workspace">
+  <header class="cert-header">
+    <div class="cert-identity">
+      <div class="cert-logo"><img src="rrta-logo.png" alt="Rapid Response Training Academy"></div>
+      <div class="cert-heading">
+        <a href="compliance-operatives.html" id="smartBack">← Operational Compliance</a>
+        <h1>Certificate uploads</h1>
+      </div>
+    </div>
+    <div class="cert-header-controls">
+      <button class="btn secondary" type="button" id="smartSpreadsheet">Spreadsheet upload</button>
+      <div class="rrta-theme-picker" role="group" aria-label="Appearance">
+        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+        <button type="button" data-theme-choice="slate" aria-pressed="true">Slate</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+      </div>
+      <button class="btn secondary" id="smartFull" type="button" aria-pressed="false">Full screen</button>
+    </div>
+  </header>
+  <div class="cert-work-area">
+    <nav class="cert-stage-nav" aria-label="Certificate workflow">
+      <button type="button" id="certStageGallery" aria-current="step" class="cert-step"><span class="cert-step-number">1</span> Upload &amp; prepare <span id="certGalleryCount" class="cert-step-count">0 files</span></button>
+      <button type="button" id="certStageReview" class="cert-step"><span class="cert-step-number">2</span> Review &amp; import <span id="certReviewCount" class="cert-step-count">0 records</span></button>
+      <button type="button" id="certContinue" class="btn primary" disabled>Review details →</button>
+    </nav>
+    <div class="cert-upload-options">
+      <button class="btn primary" id="organiserOpen" type="button" disabled>Certificate &amp; card reader <span aria-hidden="true">→</span></button>
+      <div class="drop" id="smartDrop">
+        <label for="smartFiles" class="cert-quick-label">Quick upload</label>
+        <input id="smartFiles" type="file" aria-label="Choose certificates" accept=".pdf,.jpg,.jpeg,.png,.webp,.zip" multiple disabled>
+        <span class="cert-format-note">Drop files here · PDF, images or ZIP</span>
+        <span class="cert-sr-only">20 MB per file; ZIP up to 250 MB and 500 files.</span>
+      </div>
+    </div>
+    <div class="cert-batch-status">
+      <p id="smartMessage" role="status">Loading workforce and qualifications…</p>
+      <pre id="smartArchiveErrors" hidden></pre>
+    </div>
+    <section id="certGalleryPanel" class="cert-gallery-panel" aria-labelledby="certGalleryTitle">
+      <div class="cert-gallery-heading">
+        <div><h2 id="certGalleryTitle">Certificate gallery</h2><p>Check the documents visually, then continue to confirm the details and dates.</p></div>
+        <div class="cert-gallery-controls"><input type="search" id="certGallerySearch" aria-label="Search gallery" placeholder="Search files or operative"><label for="certGallerySize">Preview size</label><select id="certGallerySize" aria-label="Gallery preview size"><option value="compact">Compact</option><option value="comfortable" selected>Comfortable</option><option value="large">Large</option></select><span id="certGalleryStatus" aria-live="polite"></span></div>
+      </div>
+      <div class="cert-gallery-scroll" id="certGalleryScroll">
+        <div class="cert-gallery-grid" id="certGalleryGrid"></div>
+        <div id="certGalleryEmpty" class="cert-gallery-empty">
+          <strong>Choose or drop your certificates above</strong>
+          <p>PDFs, photographs and ZIP archives will appear here as large previews.</p>
+        </div>
+      </div>
+    </section>
+    <section id="certReviewPanel" class="cert-queue" aria-labelledby="certQueueTitle" hidden>
+      <div class="cert-queue-toolbar">
+        <h2 id="certQueueTitle">Review queue</h2>
+        <div class="cert-metrics">
+          <span class="cert-metric"><strong id="certRemaining">0</strong><span>Remaining</span></span>
+          <span class="cert-metric"><strong id="certApproved">0</strong><span>Approved</span></span>
+          <span class="cert-metric"><strong id="certImported">0</strong><span>Imported</span></span>
+        </div>
+        <span id="smartCount" class="cert-sr-only" aria-live="polite">0 remaining · 0 approved · 0 imported</span>
+        <div class="cert-filter">
+          <label for="smartFilter" class="cert-sr-only">Filter certificates</label>
+          <select id="smartFilter" aria-label="Filter certificates">
+            <option value="all">Remaining certificates</option>
+            <option value="review">Needs attention</option>
+            <option value="ready">Ready to approve</option>
+            <option value="approved">Approved</option>
+            <option value="duplicates">Duplicates / repeated files</option>
+            <option value="imported">Imported this session</option>
+          </select><input id="certReviewSearch" type="search" aria-label="Search review queue" placeholder="Find file or operative">
+        </div>
+        <div class="cert-queue-actions">
+          <button class="btn secondary" id="smartApprove" type="button" disabled>Approve complete rows</button>
+          <button class="btn primary" id="smartImport" type="button" disabled>Import approved</button>
+          <button id="smartSheet" type="button" hidden>Spreadsheet</button>
+        </div>
+      </div>
+      <div class="cert-bulk-bar">
+        <label class="cert-bulk-toggle"><input type="checkbox" id="certSelectVisible"> Select visible for assignment</label>
+        <span id="certSelectedCount" aria-live="polite">0 selected</span>
+        <input type="search" id="certBulkSearch" aria-label="Find operative to assign" placeholder="Find operative">
+        <select id="certBulkPerson" aria-label="Operative to assign"><option value="">Select operative</option></select>
+        <button type="button" class="btn secondary" id="certBulkAssign" disabled>Assign selected</button>
+        <button type="button" class="btn secondary" id="certBulkClear" disabled>Clear selection</button>
+        <span class="cert-bulk-note">Selection does not approve records.</span>
+      </div>
+      <div class="cert-review-split" id="certReviewSplit">
+        <div class="cert-review-left">
+          <section id="certFocusEditor" class="cert-focus-editor" aria-label="Selected certificate details" hidden>
+            <div class="cert-focus-top"><strong id="certFocusName"></strong><span id="certFocusStatus"></span></div>
+            <div id="certFocusFields" class="cert-focus-fields"></div>
+            <div class="cert-focus-actions"><button class="btn secondary" type="button" id="certFocusPrev">← Previous</button><button class="btn primary" type="button" id="certFocusApprove" disabled>Approve &amp; next</button><button class="btn secondary" type="button" id="certFocusNext">Next →</button></div>
+          </section>
+          <div class="preview smart-preview">
+        <table>
+          <thead><tr><th><label title="Select all rows that pass automated checks"><input type="checkbox" id="smartApproveAll" aria-label="Select all eligible certificates" disabled><span>Approve all</span></label></th><th>Certificate</th><th>Operative</th><th>Qualification</th><th>Awarding body</th><th>Number</th><th>Issued</th><th>Expires</th><th>Status</th></tr></thead>
+          <tbody id="smartRows"></tbody>
+        </table>
+        <div class="cert-empty" id="certEmpty">
+          <div class="cert-empty-mark" aria-hidden="true"><i></i><i></i><i></i></div>
+          <h3 id="certEmptyTitle">No certificates to review</h3>
+          <p id="certEmptyText">Open the certificate reader or choose files above to get started.</p>
+        </div>
+          </div>
+        </div>
+        <div id="certDock" class="cert-dock" hidden></div>
+      </div>
+    </section>
+  </div>
+</section>
+<dialog id="smartTextDialog"><pre id="smartText"></pre><button id="smartTextClose">Close</button></dialog></div><script src="workbench-qa.js"></script></body></html>
