@@ -300,28 +300,82 @@ function thumbnailFor(file,button){
  if(!isPdf(file)){const img=document.createElement('img');img.alt='';img.loading='lazy';img.src=a.url;img.onerror=()=>{button.replaceChildren(Object.assign(document.createElement('span'),{textContent:'View file'}))};button.replaceChildren(img);return}
  if(!thumbObserver&&'IntersectionObserver' in window)thumbObserver=new IntersectionObserver(entries=>{
   for(const entry of entries)if(entry.isIntersecting){thumbObserver.unobserve(entry.target);entry.target.loadPdfThumb?.()}
- },{root:E('smartRows').closest('.smart-preview'),rootMargin:'160px'});
+ },{root:null,rootMargin:'160px'});
  const load=()=>{
-  if(!a.thumb){a.thumb=thumbChain.then(async()=>{if(!previewAssets.has(file))return null;const {canvas}=await renderPdfPage(file,1,150);return canvas.toDataURL('image/png')}).catch(()=>null);thumbChain=a.thumb.then(()=>{})}
+  if(!a.thumb){a.thumb=thumbChain.then(async()=>{if(!previewAssets.has(file))return null;const {canvas}=await renderPdfPage(file,1,460);return canvas.toDataURL('image/png')}).catch(()=>null);thumbChain=a.thumb.then(()=>{})}
   a.thumb.then(src=>{if(src)show(src)});
  };
  if(thumbObserver){button.loadPdfThumb=load;thumbObserver.observe(button)}else load();
 }
+let certStage='gallery',galleryScroll=0,reviewScroll=0;
+function galleryRows(){
+ const seen=new Set();
+ return state.rows.filter(r=>{if(!r.file||seen.has(r.file))return false;seen.add(r.file);return true});
+}
+function setCertificateStage(stage,doRender=true){
+ if(stage!=='gallery'&&stage!=='review')return;
+ if(stage!==certStage){
+  if(certStage==='gallery')galleryScroll=E('certGalleryScroll').scrollTop;
+  else reviewScroll=E('smartRows').closest('.smart-preview').scrollTop;
+  certStage=stage;
+ }
+ const gallery=stage==='gallery';
+ E('certGalleryPanel').hidden=!gallery;E('certReviewPanel').hidden=gallery;
+ E('certStageGallery').toggleAttribute('aria-current',gallery);
+ if(gallery)E('certStageGallery').setAttribute('aria-current','step');
+ E('certStageReview').toggleAttribute('aria-current',!gallery);
+ if(!gallery)E('certStageReview').setAttribute('aria-current','step');
+ E('certContinue').hidden=!gallery;
+ if(doRender){render();if(gallery)E('certGalleryScroll').scrollTop=galleryScroll;else E('smartRows').closest('.smart-preview').scrollTop=reviewScroll}
+}
+function renderGallery(){
+ const rows=galleryRows(),grid=E('certGalleryGrid'),scroll=E('certGalleryScroll');
+ E('certGalleryCount').textContent=rows.length+' file'+(rows.length===1?'':'s');
+ E('certReviewCount').textContent=state.rows.length+' record'+(state.rows.length===1?'':'s');
+ E('certContinue').disabled=!state.rows.length;
+ E('certGalleryStatus').textContent=rows.length?rows.length+' document'+(rows.length===1?'':'s')+' · '+(state.busy?'processing…':'ready for review'):'';
+ if(certStage!=='gallery'){grid.replaceChildren();return}
+ const top=scroll.scrollTop;
+ grid.replaceChildren();E('certGalleryEmpty').hidden=!!rows.length;
+ for(const r of rows){
+  const related=state.rows.filter(x=>x.file===r.file),card=document.createElement('article'),thumb=document.createElement('button'),copy=document.createElement('div'),name=document.createElement('strong'),info=document.createElement('small'),status=document.createElement('small');
+  card.className='cert-gallery-card';card.dataset.rowId=String(r.id);card.dataset.galleryFile='true';
+  thumb.type='button';thumb.className='cert-gallery-image';thumb.setAttribute('aria-label','Preview '+r.file.name);thumb.title='Click to enlarge';thumb.textContent=isPdf(r.file)?'Loading PDF preview…':'Loading image…';thumb.onclick=()=>openEvidence(r);
+  name.textContent=r.file.name;name.title=r.file.name;
+  info.textContent=(isPdf(r.file)?'PDF document':'Image')+(related.length>1?' · '+related.length+' accreditation records':'');
+  status.className='cert-card-status';status.classList.toggle('is-reading',!!r.processing);
+  status.textContent=r.processing?'Reading details…':related.every(x=>x.done)?'Imported':r.note?.includes('Reading failed')?'Needs manual review':'Ready to review';
+  copy.className='cert-gallery-copy';copy.append(name,info,status);
+  if(!isPdf(r.file)&&!related.every(x=>x.done)){
+   const actions=document.createElement('div');actions.className='cert-gallery-card-actions';
+   for(const [angle,label] of [[270,'↶ Rotate left'],[90,'↷ Rotate right']]){
+    const b=document.createElement('button');b.type='button';b.className='btn secondary small';b.textContent=label;b.disabled=state.busy;b.onclick=()=>void manualRotateCertificate(related.find(x=>!x.done),angle);actions.append(b)
+   }
+   copy.append(actions)
+  }
+  card.append(thumb,copy);grid.append(card);thumbnailFor(r.file,thumb);
+ }
+ scroll.scrollTop=top;
+}
+E('certStageGallery').onclick=()=>setCertificateStage('gallery');
+E('certStageReview').onclick=()=>setCertificateStage('review');
+E('certContinue').onclick=()=>setCertificateStage('review');
+
 let evidenceDialog,evidenceRow,evidenceFile,evidencePage=1,evidenceTotal=1,evidenceToken=0;
-function visibleEvidenceRows(){return [...E('smartRows').querySelectorAll('tr[data-row-id]')].map(tr=>state.rows.find(r=>String(r.id)===tr.dataset.rowId)).filter(r=>r?.file)}
+function visibleEvidenceRows(){if(certStage==='gallery')return galleryRows();return [...E('smartRows').querySelectorAll('tr[data-row-id]')].map(tr=>state.rows.find(r=>String(r.id)===tr.dataset.rowId)).filter(r=>r?.file)}
 function updateEvidenceNavigation(){
  if(!evidenceDialog?.open)return;
- const rows=visibleEvidenceRows(),i=rows.findIndex(r=>r.id===evidenceRow?.id);
+ const rows=visibleEvidenceRows(),i=rows.findIndex(r=>r.id===evidenceRow?.id||(certStage==='gallery'&&r.file===evidenceFile));
  E('certEvidencePosition').textContent=i<0?'Current file':(i+1)+' / '+rows.length;
  E('certEvidencePrev').disabled=i<=0;E('certEvidenceNext').disabled=i<0||i===rows.length-1;
 }
 function navigateEvidence(step){
- const rows=visibleEvidenceRows(),i=rows.findIndex(r=>r.id===evidenceRow?.id);
+ const rows=visibleEvidenceRows(),i=rows.findIndex(r=>r.id===evidenceRow?.id||(certStage==='gallery'&&r.file===evidenceFile));
  if(i>=0&&rows[i+step])openEvidence(rows[i+step]);
 }
 function scrollToEvidenceRow(){
- const row=[...E('smartRows').rows].find(tr=>tr.dataset.rowId===String(evidenceRow?.id));
- if(row){row.scrollIntoView({block:'nearest',inline:'nearest'});row.querySelector('.cert-thumb')?.focus({preventScroll:true})}
+ const current=visibleEvidenceRows().find(r=>r.id===evidenceRow?.id||r.file===evidenceFile);const candidates=certStage==='gallery'?[...E('certGalleryGrid').children]:[...E('smartRows').rows];const row=candidates.find(tr=>tr.dataset.rowId===String(current?.id));
+ if(row){row.scrollIntoView({block:'nearest',inline:'nearest'});row.querySelector('.cert-thumb,.cert-gallery-image')?.focus({preventScroll:true})}
 }
 function setupEvidenceDialog(){
  evidenceDialog=document.createElement('dialog');evidenceDialog.className='cert-evidence-dialog';evidenceDialog.setAttribute('aria-label','Certificate evidence preview');
@@ -348,7 +402,7 @@ function openEvidence(r){
  evidenceRow=r;evidenceFile=r.file;evidencePage=1;evidenceTotal=1;
  E('certEvidenceName').textContent=r.file.name;E('certEvidenceOriginal').href=previewAsset(r.file).url;
  E('certEvidenceStage').classList.remove('is-zoomed');E('certEvidenceZoom').textContent='Zoom in';E('certEvidenceZoom').setAttribute('aria-pressed','false');
- evidenceDetails(r);if(!evidenceDialog.open)evidenceDialog.showModal();updateEvidenceNavigation();void displayEvidence();
+ E('certEvidenceEdit').textContent=certStage==='gallery'?'Return to gallery':'Return to row';evidenceDetails(r);if(!evidenceDialog.open)evidenceDialog.showModal();updateEvidenceNavigation();void displayEvidence();
 }
 async function displayEvidence(){
  const file=evidenceFile,token=++evidenceToken,stage=E('certEvidenceStage');
@@ -374,12 +428,12 @@ function decorateEvidenceCell(tr,r){
  }else{wrap.append(meta);td.append(wrap)}
 }
 
-function render(){document.documentElement.classList.toggle('rrta-certificate-busy',state.busy);const status=E('smartMessage');if(status){status.setAttribute('role','status');status.setAttribute('aria-live','polite')}const filter=E('smartFilter').value,box=E('smartRows');const scroll=box.closest('.smart-preview'),top=scroll.scrollTop,left=scroll.scrollLeft;if(thumbObserver)thumbObserver.disconnect();releaseUnusedPreviews();box.innerHTML='';for(const r of state.rows){if(filter==='imported'?!r.done:r.done)continue;if(filter==='review'&&valid(r)&&r.confirmed)continue;if(filter==='duplicates'&&!duplicate(r))continue;const tr=document.createElement('tr');const input=(k,type='text')=>'<input aria-label="'+k+'" data-field="'+k+'" type="'+type+'" value="'+esc(r[k]||'')+'">';
+function render(){document.documentElement.classList.toggle('rrta-certificate-busy',state.busy);const status=E('smartMessage');if(status){status.setAttribute('role','status');status.setAttribute('aria-live','polite')}const filter=E('smartFilter').value,box=E('smartRows');const scroll=box.closest('.smart-preview'),top=scroll.scrollTop,left=scroll.scrollLeft;if(thumbObserver)thumbObserver.disconnect();releaseUnusedPreviews();box.innerHTML='';if(certStage==='review')for(const r of state.rows){if(filter==='imported'?!r.done:r.done)continue;if(filter==='review'&&valid(r)&&r.confirmed)continue;if(filter==='duplicates'&&!duplicate(r))continue;const tr=document.createElement('tr');const input=(k,type='text')=>'<input aria-label="'+k+'" data-field="'+k+'" type="'+type+'" value="'+esc(r[k]||'')+'">';
 const opts=(items,value,label)=>'<option value="">'+label+'</option>'+items.map(([id,n])=>'<option value="'+esc(id)+'" '+(String(id)===value?'selected':'')+'>'+esc(n)+'</option>').join('');
 tr.innerHTML='<td><input type="checkbox" aria-label="Approve certificate" data-field="confirmed" '+(r.confirmed?'checked':'')+' '+(valid(r)?'':'disabled')+'></td><td><button type="button" class="btn secondary small" data-action="preview">View</button>'+(!r.done&&r.file&&!/\.pdf$/i.test(r.file.name)?' <button type="button" class="btn secondary small" data-action="rotate-left" title="Rotate image left 90 degrees" aria-label="Rotate left">↶</button> <button type="button" class="btn secondary small" data-action="rotate-right" title="Rotate image right 90 degrees" aria-label="Rotate right">↷</button>':'')+' <strong>'+esc(r.file?.name||'Spreadsheet row')+'</strong><small>'+esc(r.note||'')+'</small><button type="button" class="btn secondary small" data-action="text">Read text</button>'+(r.swqrCard?'<button type="button" class="btn secondary small" data-action="swqr-units">Select NRSWA units</button>':'<button type="button" class="btn secondary small" data-action="copy">+ Qualification</button>')+'</td><td><select aria-label="Operative" data-field="person">'+opts(state.people.map(p=>[p.id,personLabel(p)]),r.person,'Select person')+'</select></td><td><select aria-label="Qualification" data-field="qual">'+opts(state.catalog.map(q=>[q.id,qLabel(q)]),r.qual,'Select qualification')+'</select><button type="button" class="btn secondary small" data-action="newqual">+ New / additional</button>'+(r.suggestions?.length>1?'<small>Multiple possible qualifications: '+esc(r.suggestions.map(id=>qLabel(state.catalog.find(q=>String(q.id)===id)||{})).join('; '))+'</small>':'')+'</td><td>'+input('awarding')+'</td><td>'+((r.nops||r.qual===nopsOption.id)?'<small>NOPS User ID</small>'+input('number')+'<small>Card ID (optional)</small>'+input('nopsCard'):input('number'))+'</td><td>'+input('issue','date')+'</td><td>'+input('expiry','date')+'<select aria-label="Calculate issue or expiry date" data-field="expiryPeriod" title="Choose a validity period only after verifying the qualification requirements" style="margin-top:4px;font-size:11px;min-width:0;padding:4px"><option value="" '+(!r.noExpiry&&!r.expiryDerived&&!r.issueDerived?'selected':'')+'>Calculate dates…</option>'+[1,2,3,4,5].map(y=>'<option value="'+y+'" '+(r.expiryDerived===y?'selected':'')+' '+(!r.issue?'disabled':'')+'>+ '+y+' year'+(y===1?'':'s')+'</option>').join('')+[-1,-2,-3,-4,-5].map(y=>'<option value="'+y+'" '+(r.issueDerived===y?'selected':'')+' '+(!r.expiry?'disabled':'')+'>− '+Math.abs(y)+' year'+(y===-1?'':'s')+'</option>').join('')+'<option value="none" '+(r.noExpiry?'selected':'')+'>No expiry</option></select>'+'</td><td class="'+(r.done?'ok':duplicate(r)?'bad':valid(r)?'ok':'warn')+'">'+esc(r.done?(r.validitySaved?'⚠ Saved for validity check':r.identicalEvidence?'Identical evidence skipped':r.additionalSaved?'Evidence added':'Imported'):r.error|| (duplicate(r)?'Duplicate':valid(r)?r.confirmed?'Approved':evidenceMatch(r)?(shouldPromoteCard(r,evidenceMatch(r))?'Make SWQR card primary':'Add supporting evidence'):'Review & approve':ambiguousEvidence(r)?'Conflicting existing record — review manually':'Needs details'))+( !r.done&&additionalMatch(r)?'<button type="button" class="btn secondary small" data-action="additional" title="Attach to existing accreditation; identical files are skipped">+ Add evidence</button>':'')+'<button type="button" class="btn secondary small" data-action="remove">Remove</button>'+(!r.done&&state.privateAccess&&!r.personal&&!r.nops&&r.qual!==licenceOption.id&&r.qual!==nopsOption.id&&!valid(r)&&!additionalMatch(r)?'<button type="button" class="btn secondary small" style="color:#925600;border-color:#e6b94c" data-action="validity">⚠ Check validity</button>':'')+'</td>';
 decorateEvidenceCell(tr,r);tr.querySelectorAll('[data-field]').forEach(el=>{el.disabled=el.disabled||state.busy||r.done;el.onchange=()=>{const k=el.dataset.field;if(k==='expiryPeriod'){const v=el.value;if(v==='none'){r.noExpiry=true;r.expiry='';r.expiryDerived=null;r.issueDerived=null}else if(/^[1-5]$/.test(v)&&r.issue){r.noExpiry=false;r.issueDerived=null;r.expiryDerived=Number(v);r.expiry=addYears(r.issue,r.expiryDerived)}else if(/^-[1-5]$/.test(v)&&r.expiry){r.noExpiry=false;r.expiryDerived=null;r.issueDerived=Number(v);r.issue=addYears(r.expiry,r.issueDerived)}else{if(r.expiryDerived)r.expiry='';if(r.issueDerived)r.issue='';r.noExpiry=false;r.expiryDerived=null;r.issueDerived=null}r.confirmed=false;r.error='';render();return}if(k==='qual'&&r.nops&&el.value!==nopsOption.id){render();return}if(k==='qual'&&r.personal&&el.value!==licenceOption.id){render();return}r[k]=el.type==='checkbox'?el.checked:el.value;if(k!=='confirmed'){r.confirmed=false;r.error='';if(k==='expiry'){r.expiryDerived=null;r.noExpiry=false;if(r.issueDerived){r.issue=r.expiry?addYears(r.expiry,r.issueDerived):'';if(!r.expiry)r.issueDerived=null}}if(k==='issue'){r.issueDerived=null;if(r.expiryDerived){r.expiry=r.issue?addYears(r.issue,r.expiryDerived):'';if(!r.issue)r.expiryDerived=null}}if(k==='noExpiry'&&r.noExpiry){r.expiry='';r.expiryDerived=null}}render()}});
 tr.querySelectorAll('[data-action]').forEach(b=>{b.disabled=b.dataset.action==='preview'?!r.file:b.dataset.action==='text'?false:state.busy||(r.done&&['remove','copy','newqual','swqr-units'].includes(b.dataset.action));b.onclick=()=>{const a=b.dataset.action;if(r.organiserPreview&&['additional','validity','newqual'].includes(a)){alert('Preview only: database changes are disabled.');return;}if(a==='rotate-left'||a==='rotate-right'){void manualRotateCertificate(r,a==='rotate-left'?270:90);return}if(a==='swqr-units'){editSwqrUnits(r);return}if(a==='additional'){void addAdditionalEvidence(r);return}if(a==='validity'){void saveValidityCheck(r);return}if((r.personal||r.nops)&&['newqual','copy'].includes(a))return;if(a==='newqual'){void addQualification(r);return}if(a==='remove'){state.rows=state.rows.filter(x=>x!==r);render()}if(a==='copy'){state.rows.splice(state.rows.indexOf(r)+1,0,{...r,id:++seq,qual:'',confirmed:false,done:false,error:''});render()}if(a==='preview'&&r.file){openEvidence(r)}if(a==='text'){E('smartText').textContent=r.text||'No extracted text.';E('smartTextDialog').showModal()}}});box.append(tr)}
-scroll.scrollTop=top;scroll.scrollLeft=left;updateEvidenceNavigation();if(evidenceDialog?.open&&evidenceRow){const current=state.rows.find(r=>r.id===evidenceRow.id);if(current)evidenceDetails(current)}
+scroll.scrollTop=top;scroll.scrollLeft=left;renderGallery();updateEvidenceNavigation();if(evidenceDialog?.open&&evidenceRow){const current=state.rows.find(r=>r.id===evidenceRow.id);if(current)evidenceDetails(current)}
 const eligible=state.rows.filter(valid),master=E('smartApproveAll');if(master){master.disabled=state.busy||!eligible.length;master.checked=eligible.length>0&&eligible.every(r=>r.confirmed);master.indeterminate=eligible.some(r=>r.confirmed)&&!master.checked;master.onchange=()=>{const select=master.checked;if(select&&!confirm('Select all '+eligible.length+' rows that passed automated checks? Confirm you have reviewed the original evidence. Automated checks do not prove authenticity.')){render();return}eligible.forEach(r=>r.confirmed=select);render()}}const approved=state.rows.filter(r=>r.confirmed&&valid(r)).length;const remaining=state.rows.filter(r=>!r.done).length,imported=state.rows.filter(r=>r.done).length;E('smartCount').textContent=remaining+' remaining · '+approved+' approved · '+imported+' imported';if(E('certRemaining'))E('certRemaining').textContent=remaining;if(E('certApproved'))E('certApproved').textContent=approved;if(E('certImported'))E('certImported').textContent=imported;if(E('certEmpty')){E('certEmpty').hidden=!!box.children.length;E('certEmptyTitle').textContent=filter==='imported'?'Nothing imported this session':filter==='duplicates'?'No duplicate certificates':filter==='review'?'No records need review':'No certificates to review';E('certEmptyText').textContent=filter==='imported'?'Imported records will appear here.':filter==='duplicates'?'Duplicate matches will appear here if detected.':filter==='review'?'Records needing attention will appear here.':'Open the certificate reader or choose files above to get started.';}E('smartImport').disabled=state.busy||!approved;E('smartApprove').disabled=state.busy||!state.rows.some(valid);E('smartFiles').disabled=state.busy||!state.ready;E('smartSheet').disabled=state.busy||!state.ready;if(E('organiserOpen'))E('organiserOpen').disabled=state.busy||!state.ready;
 }
 const zipMax=250*1024*1024,expandedMax=500*1024*1024,entryMax=500;
@@ -411,14 +465,14 @@ async function unzip(file,onFile,report){
  }finally{await reader.close()}
 }
 async function addFiles(list){
- if(state.busy||!state.ready)return;state.busy=true;render();
+ if(state.busy||!state.ready)return;setCertificateStage('gallery',false);state.busy=true;render();
  const report={added:0,skipped:0,errors:[]};const swqrCards=[];
  async function process(f,source=''){
  if(!accepted(f.name)||f.size>max){report.errors.push(f.name+' — unsupported format or over 20 MB');return}
- const r={id:++seq,file:f,text:'',confirmed:false,done:false,error:'',noExpiry:false};state.rows.push(r);report.added++;
+ const r={id:++seq,file:f,text:'',confirmed:false,done:false,error:'',noExpiry:false,processing:true};state.rows.push(r);report.added++;
  E('smartMessage').textContent='Reading certificate '+report.added+': '+f.name;render();
- try{const result=await read(f);if(result.file){f=result.file;r.file=f}const npors=nporsRegisterRows(result.text);if(npors){if(npors.length){state.rows=state.rows.filter(x=>x!==r);report.added--;for(const unit of npors){state.rows.push({...r,...result,...unit,id:++seq});report.added++}}else{Object.assign(r,result,{qual:'',suggestions:[],awarding:'NPORS',note:'NPORS register detected; category could not be matched. Review manually.'})}render();return}if(isNops(result.text,f.name)){Object.assign(r,result,nopsFields(result.text));r.nops=true;render();return}if(isDrivingLicence(result.text,f.name)){Object.assign(r,result,licenceFields(result.text));r.personal=true;render();return}if(isStreetworksCertificate(result.text)){const units=streetworksCertificateRows(result.text);if(units.length){state.rows=state.rows.filter(x=>x!==r);report.added--;for(const unit of units){state.rows.push({...r,...result,...unit,id:++seq});report.added++}render();return}}if(isSwqr(result.text)||(/\b(?:NRSWA|SWQR)\b/i.test(f.name)&&/\b(?:F|B|FRONT|BACK)\b/i.test(f.name)&&!isStreetworksCertificate(result.text))){state.rows=state.rows.filter(x=>x!==r);report.added--;swqrCards.push({...r,...result});return}Object.assign(r,extract(result.text),result);r.note=[source,r.note].filter(Boolean).join(' · ');applyOpenreachFields(r);applySmartAwardExpiry(r)}
- catch(e){Object.assign(r,extract(''),{note:[source,'Reading failed; enter details manually.'].filter(Boolean).join(' · ')});if(isNops('',f.name)){Object.assign(r,nopsFields(''));r.nops=true}else if(isDrivingLicence('',f.name)){Object.assign(r,licenceFields(''));r.personal=true}}
+ try{const result=await read(f);r.processing=false;if(result.file){f=result.file;r.file=f}const npors=nporsRegisterRows(result.text);if(npors){if(npors.length){state.rows=state.rows.filter(x=>x!==r);report.added--;for(const unit of npors){state.rows.push({...r,...result,...unit,id:++seq});report.added++}}else{Object.assign(r,result,{qual:'',suggestions:[],awarding:'NPORS',note:'NPORS register detected; category could not be matched. Review manually.'})}render();return}if(isNops(result.text,f.name)){Object.assign(r,result,nopsFields(result.text));r.nops=true;render();return}if(isDrivingLicence(result.text,f.name)){Object.assign(r,result,licenceFields(result.text));r.personal=true;render();return}if(isStreetworksCertificate(result.text)){const units=streetworksCertificateRows(result.text);if(units.length){state.rows=state.rows.filter(x=>x!==r);report.added--;for(const unit of units){state.rows.push({...r,...result,...unit,id:++seq});report.added++}render();return}}if(isSwqr(result.text)||(/\b(?:NRSWA|SWQR)\b/i.test(f.name)&&/\b(?:F|B|FRONT|BACK)\b/i.test(f.name)&&!isStreetworksCertificate(result.text))){state.rows=state.rows.filter(x=>x!==r);report.added--;swqrCards.push({...r,...result});return}Object.assign(r,extract(result.text),result);r.note=[source,r.note].filter(Boolean).join(' · ');applyOpenreachFields(r);applySmartAwardExpiry(r)}
+ catch(e){r.processing=false;Object.assign(r,extract(''),{note:[source,'Reading failed; enter details manually.'].filter(Boolean).join(' · ')});if(isNops('',f.name)){Object.assign(r,nopsFields(''));r.nops=true}else if(isDrivingLicence('',f.name)){Object.assign(r,licenceFields(''));r.personal=true}}
  render();
  }
  try{for(const f of list){try{if(/\.zip$/i.test(f.name))await unzip(f,process,report);else await process(f)}catch(e){report.errors.push(f.name+' — '+(e.message||'Unable to extract ZIP'))}}await expandSwqr(swqrCards,report)}
@@ -456,7 +510,7 @@ window.addEventListener('message',e=>{
  try{
   const result=window.RRTAOrganiserBridge.stage(e.data.records,{session:organiserSession,existing:state.rows,people:state.people,matchQual,swqrQual,host:location.hostname,addYears});
   state.rows.push(...result.rows.map(r=>({...r,id:++seq})));
-  E('smartFilter').value='all';render();
+  E('smartFilter').value='all';if(result.rows.length)setCertificateStage('review');else render();
   const message=result.rows.length+' rows staged · '+result.skipped+' previously staged documents · '+result.errors.length+' issues. '+(result.errors.join(' ').slice(0,1000));
   respond(message);E('smartMessage').textContent=message+' Select the correct operative and qualification, then approve. No records have been imported.';
   if(result.rows.length)organiserDialog.close();
