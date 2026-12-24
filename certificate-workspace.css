@@ -127,3 +127,58 @@ body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cer
 body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue .smart-preview:has(.cert-empty:not([hidden])) table{flex-shrink:0}
 body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-empty{flex:1;height:auto;min-height:160px}
 body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel #smartImport:disabled{background:var(--cert-line)!important;color:var(--cert-muted)!important;border-color:var(--cert-line)!important;opacity:.8!important}
+
+/* Compact review workspace: space belongs to evidence, not upload cards. */
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-header{padding:6px 14px!important;gap:10px;border-top-width:3px!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-logo{padding:3px 7px}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-logo img{width:102px;height:32px}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-heading h1{font-size:19px!important;margin:1px 0 0!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-heading #smartBack{font-size:10px!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-header-controls .btn{padding:5px 8px!important;min-height:29px!important;font-size:11px!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-work-area{padding:7px 10px 10px;gap:7px;max-width:none}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-upload-options{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:var(--cert-surface);border:1px solid var(--cert-line);border-radius:7px;padding:5px 7px}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel #organiserOpen{align-self:center;font-size:12px!important;min-height:32px!important;padding:6px 10px!important;gap:8px}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartDrop{flex:1;min-width:260px;flex-direction:row!important;justify-content:flex-start!important;align-items:center!important;gap:8px!important;height:auto;padding:3px 8px!important;flex-wrap:wrap}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartDrop .cert-quick-label{font-weight:750;font-size:11px;white-space:nowrap}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartDrop #smartFiles{width:auto!important;flex:0 1 214px;max-width:214px!important;min-height:26px!important;margin:0!important;font-size:11px!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartDrop #smartFiles::file-selector-button{padding:4px 8px;font-size:11px}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartDrop .cert-format-note{color:var(--cert-muted)}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-queue-toolbar{padding:6px 9px;gap:9px;flex-wrap:wrap;justify-content:flex-start}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-queue-toolbar h2{font-size:15px!important;margin:0!important;color:var(--cert-ink)!important;white-space:nowrap}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-metric{flex-direction:row;min-width:0;padding:0 8px;gap:4px;font-size:10px}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-metric strong{font-size:15px}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-queue-actions{margin-left:auto;gap:5px}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue-toolbar .btn,body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartFilter{min-height:29px!important;padding:5px 8px!important;font-size:11px!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartMessage{padding:2px 9px 6px!important;white-space:normal;font-size:11px!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue .smart-preview{overflow-anchor:none;min-height:170px!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue .smart-preview th{position:sticky;top:0;z-index:2;padding:6px!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue .smart-preview td{padding:6px!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue .smart-preview th:first-child{width:4%!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue .smart-preview th:nth-child(2){width:18%!important}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-file-row{display:flex;align-items:flex-start;gap:7px}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-file-meta{min-width:0;flex:1;overflow-wrap:anywhere}
+body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] #smartPanel .cert-queue .smart-preview .cert-thumb{display:flex;flex:0 0 64px;width:64px;height:78px;align-items:center;justify-content:center;overflow:hidden;background:#fff!important;border:1px solid var(--cert-line)!important;padding:2px!important;border-radius:5px!important;margin:0!important;cursor:zoom-in!important;color:#536070!important;position:relative}
+.cert-thumb img{display:block;width:100%;height:100%;object-fit:contain}
+.cert-thumb span{font-size:10px;font-weight:750;text-align:center}
+.cert-thumb:hover{outline:2px solid var(--cert-red);outline-offset:1px}
+.cert-file-meta strong{display:block;font-size:11px;line-height:1.3}
+.cert-file-meta .cert-row-actions{display:flex;align-items:center;gap:3px;flex-wrap:wrap;margin-top:4px}
+body[data-cert-workspace] .cert-evidence-dialog{background:var(--cert-surface);color:var(--cert-ink);border:1px solid var(--cert-line);padding:0;border-radius:10px;width:min(1120px,95vw);max-width:95vw;height:90dvh;max-height:90dvh;overflow:hidden;box-shadow:0 16px 70px #0005}
+.cert-evidence-dialog::backdrop{background:#151a22b8}
+.cert-evidence-layout{display:flex;flex-direction:column;height:100%;min-height:0}
+.cert-evidence-bar{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:9px 12px;background:var(--cert-head);color:var(--cert-head-text)}
+.cert-evidence-bar strong{flex:1;min-width:130px;overflow-wrap:anywhere;font-size:13px}
+.cert-evidence-dialog button,.cert-evidence-dialog a.cert-evidence-link{border:1px solid var(--cert-line);border-radius:5px;background:var(--cert-surface);color:var(--cert-ink);font:600 12px system-ui;padding:6px 9px;text-decoration:none;cursor:pointer}
+.cert-evidence-dialog button:disabled{opacity:.45;cursor:default}
+.cert-evidence-tools{display:flex;align-items:center;gap:7px;padding:6px 12px;flex-wrap:wrap;border-bottom:1px solid var(--cert-line);font-size:12px}
+.cert-evidence-tools [hidden]{display:none!important}
+.cert-evidence-content{display:flex;flex:1;min-height:0;overflow:hidden}
+.cert-evidence-stage{flex:1;min-width:0;overflow:auto;background:#dce1e6;display:flex;align-items:flex-start;justify-content:center;padding:10px}
+.cert-evidence-stage img,.cert-evidence-stage canvas{max-width:100%;max-height:100%;object-fit:contain;margin:auto;background:white;box-shadow:0 1px 7px #0003}
+.cert-evidence-stage.is-zoomed{justify-content:flex-start;align-items:flex-start}
+.cert-evidence-stage.is-zoomed img,.cert-evidence-stage.is-zoomed canvas{width:150%;max-width:none;max-height:none;height:auto;flex-shrink:0;margin:0}
+.cert-evidence-details{width:235px;flex-shrink:0;padding:13px;overflow:auto;border-left:1px solid var(--cert-line);font-size:12px}
+.cert-evidence-details dt{color:var(--cert-muted);font-size:10px;font-weight:700;text-transform:uppercase;margin:12px 0 3px}
+.cert-evidence-details dd{margin:0;overflow-wrap:anywhere;font-weight:600}
+.cert-evidence-details h3{margin:0 0 5px;font-size:15px}
+@media(max-width:850px){body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-header-controls{width:auto}body[data-cert-workspace][data-rrta-theme][data-rrta-workspace] .cert-queue-actions{margin-left:0}.cert-evidence-details{display:none}}
