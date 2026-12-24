@@ -25,3 +25,87 @@ body[data-portal-nav="learner"] .portal-nav-link:hover,body[data-portal-nav="lea
 @media(prefers-reduced-motion:reduce){
 body[data-portal-nav="learner"] .main>.content,body[data-portal-nav="learner"] .view.active,body[data-portal-nav="learner"] .main>.wrap{animation:none!important}
 }
+
+/* Academy icon rail: fixed grid track, expanding sidebar overlays content. */
+html:not(.smart-full) body[data-portal-nav="academy"] .portal-shell-standard.rrta-icon-rail-shell {
+  --rrta-rail-width: 68px;
+  grid-template-columns: var(--rrta-rail-width) minmax(0,1fr)!important;
+}
+html:not(.smart-full) body[data-portal-nav="academy"] .rrta-icon-rail {
+  --rrta-rail-width:68px;--rrta-rail-expanded-width:258px;
+  width:var(--rrta-rail-width)!important;min-width:0!important;max-width:none!important;
+  height:100dvh!important;max-height:100dvh!important;min-height:0!important;
+  align-self:start!important;justify-self:start!important;position:sticky!important;top:0!important;
+  padding:8px!important;overflow-x:hidden!important;overflow-y:auto!important;
+  z-index:5000!important;scrollbar-width:none!important;
+  transition:width 180ms cubic-bezier(.2,.8,.2,1),box-shadow 180ms ease;
+  background:linear-gradient(180deg,#151a22,#1e2530)!important;
+}
+html:not(.smart-full) body[data-portal-nav="academy"] .rrta-icon-rail.rrta-rail-expanded {
+  width:var(--rrta-rail-expanded-width)!important;
+  box-shadow:14px 0 30px rgba(12,18,26,.22)!important;
+}
+.rrta-icon-rail::-webkit-scrollbar{width:0;height:0}
+body[data-portal-nav="academy"] .rrta-icon-rail>.brand {
+  padding:0 0 7px!important;min-height:76px!important;height:76px!important;flex:0 0 76px!important;
+  width:100%!important;overflow:hidden!important;
+}
+body[data-portal-nav="academy"] .rrta-icon-rail .rrta-rail-brand{
+  position:relative;display:block;width:100%;height:68px;border:0;background:transparent;border-radius:9px;cursor:pointer;padding:0;flex:none;
+}
+body[data-portal-nav="academy"] .rrta-icon-rail .rrta-rail-mark{
+  /* Exact cropped mark from the existing RRTA sidebar logo, not a redrawn R. */
+  position:absolute;left:4px;top:12px;width:44px;height:44px;
+  background-image:url('assets/rrta-academy-sidebar.webp');background-repeat:no-repeat;
+  background-size:120px 64.4px;background-position:-5.6px -6.8px;
+  border-radius:4px;opacity:1;transition:opacity 100ms ease;
+}
+body[data-portal-nav="academy"] .rrta-icon-rail .rrta-rail-full-logo{
+  position:absolute;left:0;top:0;width:236px;height:68px;
+  background:url('assets/rrta-academy-sidebar.webp') 8px center/auto 68px no-repeat;
+  opacity:0;transition:opacity 100ms ease;pointer-events:none;
+}
+body[data-portal-nav="academy"] .rrta-icon-rail.rrta-rail-expanded .rrta-rail-mark{opacity:0}
+body[data-portal-nav="academy"] .rrta-icon-rail.rrta-rail-expanded .rrta-rail-full-logo{opacity:1;transition-delay:70ms}
+body[data-portal-nav="academy"] .rrta-icon-rail>.portal-nav-label{height:24px;padding:6px 8px!important;white-space:nowrap;overflow:hidden;flex:none!important;opacity:0;pointer-events:none}
+body[data-portal-nav="academy"] .rrta-icon-rail.rrta-rail-expanded>.portal-nav-label{opacity:1}
+body[data-portal-nav="academy"] .rrta-icon-rail .portal-nav{gap:4px;flex:0 0 auto!important;min-width:0!important}
+body[data-portal-nav="academy"] .rrta-icon-rail .portal-nav-link,
+body[data-portal-nav="academy"] .rrta-icon-rail .portal-nav-parent,
+body[data-portal-nav="academy"] .rrta-icon-rail .rrta-account-actions>button{
+  display:flex!important;align-items:center;gap:12px!important;min-height:44px!important;
+  width:100%!important;padding:9px 15px!important;overflow:hidden;white-space:nowrap;transform:none!important;
+  text-align:left;box-sizing:border-box;
+}
+body[data-portal-nav="academy"] .rrta-icon-rail .portal-nav-icon{width:22px;height:22px;flex:0 0 22px}
+body[data-portal-nav="academy"] .rrta-icon-rail .portal-nav-icon svg{width:22px;height:22px}
+body[data-portal-nav="academy"] .rrta-icon-rail .portal-nav-link>span:nth-child(2),
+body[data-portal-nav="academy"] .rrta-icon-rail .portal-nav-parent>span:nth-child(2),
+body[data-portal-nav="academy"] .rrta-icon-rail .rrta-account-actions>button>span:nth-child(2){
+  opacity:0;visibility:hidden;white-space:nowrap;min-width:max-content;transition:opacity 90ms ease;
+}
+body[data-portal-nav="academy"] .rrta-icon-rail.rrta-rail-expanded .portal-nav-link>span:nth-child(2),
+body[data-portal-nav="academy"] .rrta-icon-rail.rrta-rail-expanded .portal-nav-parent>span:nth-child(2),
+body[data-portal-nav="academy"] .rrta-icon-rail.rrta-rail-expanded .rrta-account-actions>button>span:nth-child(2){
+  opacity:1;visibility:visible;transition-delay:70ms;min-width:0;white-space:normal;
+}
+body[data-portal-nav="academy"] .rrta-icon-rail:not(.rrta-rail-expanded) .portal-nav-chevron{visibility:hidden!important}
+body[data-portal-nav="academy"] .rrta-icon-rail .portal-nav-parent .portal-nav-chevron{flex:none}
+body[data-portal-nav="academy"] .rrta-icon-rail .portal-nav-link.active,body[data-portal-nav="academy"] .rrta-icon-rail .portal-nav-parent.active{background:#a30d1b!important;color:white!important}
+body[data-portal-nav="academy"] .rrta-icon-rail .rrta-account-panel{margin-top:8px!important;padding:8px 0 4px!important;overflow:hidden}
+body[data-portal-nav="academy"] .rrta-icon-rail:not(.rrta-rail-expanded) .rrta-account-user{height:0!important;max-height:0!important;opacity:0!important;padding:0!important;overflow:hidden!important}
+body[data-portal-nav="academy"] .rrta-icon-rail:not(.rrta-rail-expanded) .rrta-portal-choices{display:none!important}
+body[data-portal-nav="academy"] .rrta-icon-rail .rrta-account-actions{gap:3px}
+body[data-portal-nav="academy"] .rrta-icon-rail :is(button,a):focus-visible{outline:2px solid #fff!important;outline-offset:-3px!important}
+@media(max-width:1000px){
+  html:not(.smart-full) body[data-portal-nav="academy"] .rrta-icon-rail{position:sticky!important;top:0!important}
+}
+@media(max-width:520px){
+  html:not(.smart-full) body[data-portal-nav="academy"] .portal-shell-standard.rrta-icon-rail-shell{--rrta-rail-width:60px}
+  html:not(.smart-full) body[data-portal-nav="academy"] .rrta-icon-rail{--rrta-rail-width:60px;padding:6px!important}
+  body[data-portal-nav="academy"] .rrta-icon-rail .rrta-rail-mark{left:2px}
+  body[data-portal-nav="academy"] .rrta-icon-rail .portal-nav-link,body[data-portal-nav="academy"] .rrta-icon-rail .portal-nav-parent,body[data-portal-nav="academy"] .rrta-icon-rail .rrta-account-actions>button{padding-inline:13px!important}
+}
+@media(prefers-reduced-motion:reduce){
+  body[data-portal-nav="academy"] .rrta-icon-rail,body[data-portal-nav="academy"] .rrta-icon-rail *{transition:none!important}
+}
