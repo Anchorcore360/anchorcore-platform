@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RRTA | Certificate & Card Reader</title>
+<link rel="stylesheet" href="./style.css">
+<meta name="robots" content="noindex">
+</head>
+<body data-screen="upload">
+  <header class="top">
+    <div class="brand"><img src="../rrta-logo.png" alt="Rapid Response Training Academy"><small>Certificate &amp; Card Reader</small></div>
+    <nav class="steps" aria-label="Workflow">
+      <button data-go="upload" aria-current="step"><span class="n">1</span><span>Upload &amp; Prepare</span><small id="count-upload"></small></button>
+      <button data-go="review"><span class="n">2</span><span>Read &amp; Review</span><small id="count-review"></small></button>
+      <button data-go="organise"><span class="n">3</span><span>Organise &amp; Export</span><small id="count-organise"></small></button>
+    </nav>
+    <button id="clear" class="ghost small" type="button">Clear session</button>
+  </header>
+
+  <div id="progress" class="progress-panel" hidden role="region" aria-label="Processing progress">
+    <div class="pp-head">
+      <span class="pp-icon" aria-hidden="true"></span>
+      <strong id="pp-title"></strong>
+      <span id="pp-count" class="pp-count"></span>
+    </div>
+    <div id="pp-bar" class="track" role="progressbar" aria-label="Files processed" aria-valuemin="0" aria-valuemax="100"><div class="fill" id="progressfill"></div></div>
+    <div class="pp-foot">
+    <p class="pp-label"><span id="pp-label"></span> <span id="pp-file" class="pp-file"></span></p>
+    <div class="pp-actions">
+      <button id="pp-cancel" class="ghost small" type="button">Cancel</button>
+      <button id="pp-resume" class="small" type="button" hidden>Resume</button>
+      <button id="pp-retry" class="small" type="button" hidden>Retry failed</button>
+      <button id="pp-dismiss" class="ghost small" type="button" hidden>Dismiss</button>
+    </div>
+    </div>
+    <p id="pp-live" class="sr-only" role="status" aria-live="polite"></p>
+  </div>
+
+  <main>
+    <!-- 1. Upload & Prepare -->
+    <section id="screen-upload" class="screen" aria-labelledby="h-upload">
+      <div class="head">
+        <div>
+          <h1 id="h-upload">Upload &amp; Prepare</h1>
+          <p class="sub" id="upload-sub">Add certificates as PDFs, photos or ZIP files. Each one is prepared and read automatically. Originals are always kept.</p>
+        </div>
+        <button id="cta-upload" class="primary" type="button">Choose files</button>
+      </div>
+      <label id="drop" class="drop">
+        <input id="files" type="file" multiple accept=".pdf,.png,.jpg,.jpeg,.zip,application/pdf,image/png,image/jpeg,application/zip">
+        <strong>Drop certificates here</strong>
+        <span>or click to choose · PDF, JPG, PNG or ZIP · up to 200 files</span>
+      </label>
+      <p id="uploadnote" class="note" role="status"></p>
+      <div id="mergebar" class="mergebar" role="status" hidden></div>
+      <div id="tiles" class="tiles"></div>
+      <p class="privacy">Everything happens in this browser. Certificates are not sent to any server; only the free OCR engine and its English language data are downloaded on first use.</p>
+    </section>
+
+    <!-- 2. Read & Review -->
+    <section id="screen-review" class="screen" aria-labelledby="h-review" hidden>
+      <div class="head">
+        <div>
+          <h1 id="h-review">Read &amp; Review</h1>
+          <p class="sub" id="review-sub"></p>
+        </div>
+        <button id="cta-review" class="primary" type="button">Continue to Organise →</button>
+      </div>
+      <div class="review">
+        <aside class="queue">
+          <div class="tabs" role="tablist">
+            <button role="tab" data-filter="attention">To check <b id="n-attention">0</b></button>
+            <button role="tab" data-filter="all">All <b id="n-all">0</b></button>
+            <button role="tab" data-filter="junk">Junk <b id="n-junk">0</b></button>
+          </div>
+          <ul id="queue" class="list"></ul>
+        </aside>
+
+        <div class="viewer" id="viewer">
+          <div class="bar">
+            <button class="icon" id="zoomout" type="button" aria-label="Zoom out">−</button>
+            <button class="icon" id="zoomin" type="button" aria-label="Zoom in">+</button>
+            <button class="ghost small" id="zoomfit" type="button">Fit</button>
+            <span id="pager" hidden><button class="icon" id="pageprev" type="button" aria-label="Previous page">‹</button><span id="pagelabel"></span><button class="icon" id="pagenext" type="button" aria-label="Next page">›</button></span>
+            <label class="toggle"><input type="checkbox" id="showoriginal"> Original</label>
+            <span class="spacer"></span>
+            <button class="ghost small" id="areamode" type="button" aria-pressed="false">Read an area</button>
+            <button class="ghost small" id="adjust" type="button">Adjust image</button>
+          </div>
+          <div class="viewport" id="viewport"><canvas id="viewcanvas"></canvas><p id="viewmsg" class="empty"></p></div>
+          <div id="areatool" class="areatool" hidden>
+            <span id="areahint">Drag a box around one value on the document.</span>
+            <label>Into <select id="areafield">
+              <option value="name">Learner name</option><option value="accreditation">Accreditation (add)</option><option value="expiry">Expiry date</option>
+              <option value="issue">Issue date</option><option value="body">Awarding body</option><option value="id">Certificate number</option>
+              <option value="assessor">Assessor</option><option value="pass">Pass date</option></select></label>
+            <input id="arearesult" placeholder="Recognised text appears here" aria-label="Recognised text">
+            <button id="areaapply" class="small" type="button">Use value</button>
+            <details class="remember"><summary>Remember this area</summary>
+              <label>For documents containing <input id="areamarker" placeholder="fixed heading, e.g. Smart Awards"></label>
+              <button id="areasave" class="ghost small" type="button">Save layout area</button>
+              <button id="rulesclear" class="ghost small" type="button">Forget saved layouts</button>
+            </details>
+          </div>
+        </div>
+
+        <form class="details" id="details" autocomplete="off" onsubmit="return false">
+          <div id="detailhead" class="detailhead"></div>
+          <div id="fields"></div>
+          <div class="actions">
+            <button id="junkone" class="ghost" type="button">Move to junk</button>
+            <button id="reread" class="ghost" type="button">Read again</button>
+            <span class="spacer"></span>
+            <button id="confirm" type="button">Confirm &amp; next →</button>
+          </div>
+          <p id="detailmsg" class="msg" role="status"></p>
+        </form>
+      </div>
+    </section>
+
+    <!-- 3. Organise & Export -->
+    <section id="screen-organise" class="screen" aria-labelledby="h-organise" hidden>
+      <div class="head">
+        <div>
+          <h1 id="h-organise">Organise &amp; Export</h1>
+          <p class="sub" id="organise-sub"></p>
+        </div>
+        <div class="actions"><button id="cta-export" class="ghost" type="button">Download ZIP</button><button id="rrta-stage" class="primary" type="button">Send confirmed records to RRTA →</button></div>
+      </div>
+      <div class="options">
+        <label>Folders <select id="layout">
+          <option value="person">One folder per person</option>
+          <option value="person-qualification">Person › accreditation</option>
+          <option value="flat">Single folder</option></select></label>
+        <label class="toggle"><input type="checkbox" id="withoriginals" checked> Include untouched originals</label>
+        <label class="toggle"><input type="checkbox" id="withunresolved"> Include records still needing review</label>
+        <label class="toggle" title="Only records you confirmed in Read &amp; Review go into the learner folders and registers"><input type="checkbox" id="withconfirmed" checked> Confirmed records only</label>
+        <label class="toggle" title="Adds one PDF per learner that combines all of their evidence"><input type="checkbox" id="withpack"> Merged PDF per learner</label>
+        <span class="spacer"></span>
+        <button id="confirmready" class="ghost small" type="button">Confirm all records with no problems…</button>
+        <button id="dl-picked" class="ghost small" type="button" disabled>Download selected learners</button>
+      </div>
+      <p class="sub">Sending records creates an unapproved queue in Bulk Certificate Upload. Select the correct RRTA employee and catalogue qualification before approving. Keep an originals ZIP for your authorised records.</p><p id="exportmsg" class="msg" role="status"></p>
+      <div id="issues" class="issues"></div>
+      <div id="people" class="people"></div>
+      <details class="panel" id="excludedpanel" hidden>
+        <summary>Not exported <small id="excludedcount"></small></summary>
+        <p class="sub">These records are left out of the ZIP and registers. Nothing is deleted; fix or confirm them in Read &amp; Review to include them.</p>
+        <ul id="excludedlist" class="excluded"></ul>
+      </details>
+
+      <details class="panel" id="pkg">
+        <summary>Accreditation upload package <small>optional · uses your own Excel template</small></summary>
+        <div class="pkgsetup">
+          <label>Module catalogue / upload template (.xlsx)<input type="file" id="pkgtemplate" accept=".xlsx"></label>
+          <label>Operative list (.xlsx or .csv)<input type="file" id="pkgpeople" accept=".xlsx,.csv"></label>
+          <button id="pkgpass" class="ghost small" type="button">Use issue date where pass date is empty</button>
+        </div>
+        <p id="pkgstatus" class="msg" role="status"></p>
+        <datalist id="modulelist"></datalist>
+        <div class="tablewrap"><table id="pkgtable"></table></div>
+        <button id="pkgdownload" type="button">Download upload package</button>
+      </details>
+      <details class="panel" id="mapping">
+        <summary>Column mapping for other systems <small>optional · NOPS, RRTA Matrix or any spreadsheet import</small></summary>
+        <p class="sub">The exact NOPS and RRTA Matrix import formats have not been supplied, so no preset is offered and compatibility is <b>not verified</b>. Write one column per line as <code>Column heading = field</code>, in the order the other system expects. The result is a generic register (one row per accreditation or unit) for you to check against that system's own template.</p>
+        <p class="sub" id="mapfields"></p>
+        <textarea id="maptext" rows="8" spellcheck="false" aria-label="Column mapping"></textarea>
+        <p id="mapstatus" class="msg" role="status"></p>
+        <div class="downloads">
+          <label class="toggle"><input type="checkbox" id="withmapping"> Add the mapped register to the ZIP</label>
+          <button id="dl-mapped-xlsx" class="ghost" type="button">Mapped register (XLSX)</button>
+          <button id="dl-mapped-csv" class="ghost" type="button">Mapped register (CSV)</button>
+          <button id="mapreset" class="ghost small" type="button">Reset to default columns</button>
+        </div>
+      </details>
+      <details class="panel">
+        <summary>Other downloads</summary>
+        <div class="downloads">
+          <button id="dl-master" class="ghost" type="button">Master register (XLSX)</button>
+          <button id="dl-register" class="ghost" type="button">Register (CSV)</button>
+          <button id="dl-accreditations" class="ghost" type="button">Accreditations (CSV)</button>
+          <button id="dl-prepared" class="ghost" type="button">Prepared copies (ZIP)</button>
+          <button id="dl-junk" class="ghost" type="button">Junk originals (ZIP)</button>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <dialog id="editor" aria-labelledby="ed-title">
+    <div class="edhead"><strong id="ed-title">Adjust image</strong><button id="ed-close" class="icon" type="button" aria-label="Close">×</button></div>
+    <div class="bar">
+      <button class="icon" id="ed-zoomout" type="button" aria-label="Zoom out">−</button>
+      <button class="icon" id="ed-zoomin" type="button" aria-label="Zoom in">+</button>
+      <button class="ghost small" id="ed-fit" type="button">Fit</button>
+      <button class="ghost small" id="ed-left" type="button">⟲ Rotate</button>
+      <button class="ghost small" id="ed-right" type="button">Rotate ⟳</button>
+      <button class="ghost small" id="ed-crop" type="button" aria-pressed="false">Crop</button>
+      <button class="ghost small" id="ed-enhance" type="button">Improve contrast</button>
+      <label class="toggle"><input type="checkbox" id="ed-compare"> Original</label>
+    </div>
+    <div class="edstage" id="ed-stage"><canvas id="ed-canvas"></canvas></div>
+    <p id="ed-msg" class="msg" role="status"></p>
+    <div class="actions">
+      <button id="ed-restore" class="ghost" type="button">Restore original</button>
+      <button id="ed-extra" class="ghost" type="button" hidden>Save crop as extra card</button>
+      <button id="ed-junk" class="ghost danger" type="button">Move to junk</button>
+      <span class="spacer"></span>
+      <button id="ed-cancel" class="ghost" type="button">Cancel</button>
+      <button id="ed-save" type="button">Apply &amp; read</button>
+    </div>
+  </dialog>
+
+  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@6.0.1/dist/tesseract.min.js"></script>
+<script type="module" src="./main.js"></script>
+</body>
+</html>
+
