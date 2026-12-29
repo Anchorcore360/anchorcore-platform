@@ -68,6 +68,18 @@ export function learnerPersistence({supabaseUrl,secretKey,lookupGovernance,fetch
   const getVerified=async id=>request('rrta_scorm_verified_read','GET',{select:'*',attempt_id:'eq.'+valid(id,UUID),limit:'2'});
   const verification={
     getFinalAttempt,
+    getCertificateJob:getVerified,
+    async finalizeCertificate(input){
+      const attempt=valid(input.attempt_id,UUID);
+      const hash=valid(input.pdf_sha256,SHA);
+      if(input.object_key!=='scorm/'+attempt+'/'+hash+'.pdf')throw new LearnerError(400,'invalid_certificate_reference');
+      const row=await request('rpc/rrta_scorm_finalize_certificate','POST',{},{
+        p_attempt_id:attempt,p_certificate_number:input.certificate_number,p_issue_date:input.issue_date,
+        p_expiry_date:input.expiry_date,p_object_key:input.object_key,p_pdf_sha256:hash
+      });
+      if(row?.certificate_job!=='issued'||typeof row.certificate_id!=='string'||!/^[1-9][0-9]{0,18}$/.test(row.certificate_id))throw new LearnerError(503,'invalid_certificate_response');
+      return row;
+    },
     getActivePublication:publications.getActive,
     getApprovedMapping(id){return request('rrta_scorm_mapping_read','GET',{select:'*',publication_id:'eq.'+valid(id,UUID),approved:'eq.true',limit:'2'});},
     async recordVerifiedCompletion(input){

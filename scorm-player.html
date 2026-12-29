@@ -52,7 +52,7 @@
     }
     options={mode:'retry',previous_attempt_id:previous.attempt_id};
    }else{
-    $('status').textContent=previous.verified?(previous.certificate_status==='issued'?'Completion verified — certificate available in your records.':'Completion verified — certificate pending.'):['passed','completed'].includes(previous.reported_status)?'Result recorded — awaiting verification.':'No further attempts available. Contact the Training Academy.';return;
+    $('status').textContent=previous.verified?(previous.certificate_status==='issued'?'Completion verified — certificate recorded.':'Completion verified — certificate pending.'):['passed','completed'].includes(previous.reported_status)?'Result recorded — awaiting verification.':'No further attempts available. Contact the Training Academy.';return;
    }
   }
   session=await api('launch',options);

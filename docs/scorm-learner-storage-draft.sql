@@ -2,6 +2,13 @@
 -- This file deliberately is not in an auto-applied migration directory.
 -- Existing assignment/course/result rows are untouched. No learner access to these tables.
 begin;
+-- The live service_role has no direct write/locking privileges on legacy
+-- course/certificate tables. Keep that restriction. Internal elevated routines
+-- are narrow, non-exposed, owned by a trusted migration administrator and must
+-- be tested under actual PostgREST service-role context before release.
+create schema rrta_scorm_private;
+revoke all on schema rrta_scorm_private from public,anon,authenticated,service_role;
+grant usage on schema rrta_scorm_private to service_role;
 create table public.rrta_scorm_publications (
  id uuid primary key default gen_random_uuid(),
  course_id uuid not null references public.online_courses(id) on delete restrict,
@@ -58,15 +65,16 @@ alter table public.rrta_scorm_attempt_results enable row level security;
 revoke all on public.rrta_scorm_attempt_results from public, anon, authenticated, service_role;
 grant select, insert on public.rrta_scorm_attempt_results to service_role;
 
--- Invoker security, fixed search path, no callable public RPC. Recording is in
+-- Non-exposed fixed-search-path trigger, no callable public RPC. Recording is in
 -- the same transaction as CAS; an insert failure rolls back the state update.
-create function public.rrta_scorm_record_final_attempt() returns trigger
-language plpgsql security invoker set search_path = '' as $$
+create function rrta_scorm_private.record_final_attempt() returns trigger
+language plpgsql security definer set search_path = '' as $$
 declare
  a jsonb := new.state;
  b jsonb;
  max_allowed integer;
 begin
+ if current_setting('role',true) is distinct from 'service_role' then raise exception 'Service role required'; end if;
  if not exists (
   select 1 from public.online_course_assignments x
   where x.id = new.assignment_id and x.learner_id = (a->>'userId')::uuid and x.course_id = (a->>'courseId')::uuid
@@ -115,10 +123,9 @@ begin
  return new;
 end;
 $$;
-revoke all on function public.rrta_scorm_record_final_attempt() from public, anon, authenticated;
-grant execute on function public.rrta_scorm_record_final_attempt() to service_role;
+revoke all on function rrta_scorm_private.record_final_attempt() from public, anon, authenticated, service_role;
 create trigger rrta_scorm_record_final_attempt before insert or update on public.rrta_scorm_runtime_states
-for each row execute function public.rrta_scorm_record_final_attempt();
+for each row execute function rrta_scorm_private.record_final_attempt();
 
 -- Explicit mapping from the online UUID course to the existing bigint catalogue.
 -- Approval is a separate Academy review; this draft does not configure mappings.
@@ -153,8 +160,14 @@ create table public.rrta_scorm_certificate_jobs (
  assignment_id uuid not null unique,
  status text not null default 'pending' check (status in ('pending','issued','failed')),
  certificate_id bigint unique references public.certificates(id) on delete restrict,
+ supplier_id uuid,
+ supplier_certificate_number text,
+ object_key text,
+ pdf_sha256 text check (pdf_sha256 ~ '^[a-f0-9]{64}$'),
+ unique(supplier_id,supplier_certificate_number),
  created_at timestamptz not null default now(),
- check ((status = 'issued') = (certificate_id is not null))
+ check ((status = 'issued') = (certificate_id is not null)),
+ check (status <> 'issued' or (supplier_id is not null and supplier_certificate_number is not null and object_key is not null and pdf_sha256 is not null))
 );
 alter table public.rrta_scorm_certificate_mappings enable row level security;
 alter table public.rrta_scorm_verified_completions enable row level security;
@@ -163,6 +176,7 @@ revoke all on public.rrta_scorm_certificate_mappings, public.rrta_scorm_verified
 grant select on public.rrta_scorm_certificate_mappings to service_role;
 grant select, insert on public.rrta_scorm_verified_completions to service_role;
 grant select, insert on public.rrta_scorm_certificate_jobs to service_role;
+-- No direct updates through the service role; the private routine below owns issuance.
 
 -- Serialize infrequent publication and mapping edits with verification.
 -- Statement-level lock is acquired before any rows are modified. All writers
@@ -183,9 +197,10 @@ on public.rrta_scorm_certificate_mappings for each statement execute function pu
 -- Recheck matching identity/configuration within the insertion transaction.
 -- A uniquely keyed job cannot be duplicated by concurrent workers.
 -- Evidence authentication itself is the separately reviewed provider adapter.
-create function public.rrta_scorm_queue_verified_certificate() returns trigger
-language plpgsql security invoker set search_path = '' as $$
+create function rrta_scorm_private.queue_verified_certificate() returns trigger
+language plpgsql security definer set search_path = '' as $$
 begin
+ if current_setting('role',true) is distinct from 'service_role' then raise exception 'Service role required'; end if;
  perform pg_catalog.pg_advisory_xact_lock(728091437561032::bigint);
  perform 1 from public.rrta_scorm_attempt_results a
  join public.rrta_scorm_publications p on p.id=a.publication_id
@@ -213,10 +228,9 @@ begin
  return new;
 end;
 $$;
-revoke all on function public.rrta_scorm_queue_verified_certificate() from public, anon, authenticated;
-grant execute on function public.rrta_scorm_queue_verified_certificate() to service_role;
+revoke all on function rrta_scorm_private.queue_verified_certificate() from public, anon, authenticated, service_role;
 create trigger rrta_scorm_queue_verified_certificate after insert on public.rrta_scorm_verified_completions
-for each row execute function public.rrta_scorm_queue_verified_certificate();
+for each row execute function rrta_scorm_private.queue_verified_certificate();
 
 alter table public.rrta_scorm_publications enable row level security;
 alter table public.rrta_scorm_runtime_states enable row level security;
@@ -231,8 +245,72 @@ from public.rrta_scorm_certificate_mappings;
 create view public.rrta_scorm_verified_read with (security_invoker=true) as
 select v.attempt_id,v.assignment_id,v.learner_id,v.online_course_id,v.publication_id,
  v.catalogue_course_id::text as catalogue_course_id,v.supplier_id,v.provider_record_id,
- v.evidence_sha256,v.verified_score,v.verified_completed_at,v.template_version,j.status as certificate_job
+ v.evidence_sha256,v.verified_score,v.verified_completed_at,v.template_version,j.status as certificate_job,j.certificate_id::text as certificate_id
 from public.rrta_scorm_verified_completions v join public.rrta_scorm_certificate_jobs j using(attempt_id);
+-- Transactional certificate record linking. No public file URL: a separately
+-- authorized download service must check ownership and issue a short-lived URL.
+-- The server verifies provider evidence and scans/stores the exact PDF first.
+create function rrta_scorm_private.finalize_certificate(
+ p_attempt_id uuid,p_certificate_number text,p_issue_date date,p_expiry_date date,p_object_key text,p_pdf_sha256 text
+) returns table(certificate_id text,certificate_job text)
+language plpgsql security definer set search_path = '' as $$
+declare j public.rrta_scorm_certificate_jobs%rowtype;
+ v public.rrta_scorm_verified_completions%rowtype;
+ issued_id bigint;
+begin
+ if current_setting('role',true) is distinct from 'service_role' then raise exception 'Service role required'; end if;
+ if p_certificate_number is null or length(p_certificate_number) not between 1 and 250
+ or p_certificate_number ~ '[[:cntrl:]]' or p_pdf_sha256 is null or p_pdf_sha256 !~ '^[a-f0-9]{64}$'
+ or p_object_key is distinct from ('scorm/'||p_attempt_id::text||'/'||p_pdf_sha256||'.pdf')
+ or p_issue_date is null or p_issue_date > current_date or p_expiry_date < p_issue_date
+ then raise exception 'Invalid certificate metadata'; end if;
+ perform pg_catalog.pg_advisory_xact_lock(728091437561032::bigint);
+ select * into j from public.rrta_scorm_certificate_jobs q where q.attempt_id=p_attempt_id for update;
+ if not found then raise exception 'Certificate job not found'; end if;
+ select * into strict v from public.rrta_scorm_verified_completions q where q.attempt_id=p_attempt_id;
+ if j.status='issued' then
+  if j.supplier_certificate_number is distinct from p_certificate_number or j.object_key is distinct from p_object_key
+   or j.pdf_sha256 is distinct from p_pdf_sha256 or not exists(
+    select 1 from public.certificates c where c.id=j.certificate_id and c.issue_date=p_issue_date
+     and c.expiry_date is not distinct from p_expiry_date
+   ) then raise exception 'Certificate replay mismatch'; end if;
+  return query select j.certificate_id::text,j.status; return;
+ end if;
+ if p_issue_date < (v.verified_completed_at at time zone 'UTC')::date then raise exception 'Certificate predates completion'; end if;
+ perform 1 from public.rrta_scorm_publications p
+ join public.rrta_scorm_certificate_mappings m on m.publication_id=p.id
+ join public.online_course_assignments x on x.id=v.assignment_id
+ join public.online_courses o on o.id=x.course_id
+ join public.courses c on c.id=m.catalogue_course_id
+ where p.id=v.publication_id and p.enabled and p.supplier_id=v.supplier_id
+ and m.approved and m.online_course_id=v.online_course_id and m.catalogue_course_id=v.catalogue_course_id
+ and m.template_version=v.template_version and x.learner_id=v.learner_id and x.course_id=v.online_course_id
+ and o.is_active and not o.is_test and c.active for share of x,o,c;
+ if not found then raise exception 'Certificate assignment association mismatch'; end if;
+ -- No guessed accreditation equivalences and no write to an existing certificate.
+ -- Certificate PDF access is via separate private object key, never public URL.
+ insert into public.certificates(learner_id,course_id,certificate_number,issue_date,expiry_date,file_url)
+ values(v.learner_id,v.catalogue_course_id,p_certificate_number,p_issue_date,p_expiry_date,null)
+ returning id into issued_id;
+ update public.rrta_scorm_certificate_jobs q
+ set status='issued',certificate_id=issued_id,supplier_id=v.supplier_id,
+ supplier_certificate_number=p_certificate_number,object_key=p_object_key,pdf_sha256=p_pdf_sha256
+ where q.attempt_id=p_attempt_id;
+ return query select issued_id::text,'issued'::text;
+end;
+$$;
+revoke all on function rrta_scorm_private.finalize_certificate(uuid,text,date,date,text,text) from public,anon,authenticated,service_role;
+grant execute on function rrta_scorm_private.finalize_certificate(uuid,text,date,date,text,text) to service_role;
+-- The only exposed RPC is invoker-security and executable by service_role.
+create function public.rrta_scorm_finalize_certificate(
+ p_attempt_id uuid,p_certificate_number text,p_issue_date date,p_expiry_date date,p_object_key text,p_pdf_sha256 text
+) returns table(certificate_id text,certificate_job text)
+language sql security invoker set search_path = '' as $$
+ select * from rrta_scorm_private.finalize_certificate(p_attempt_id,p_certificate_number,p_issue_date,p_expiry_date,p_object_key,p_pdf_sha256)
+$$;
+revoke all on function public.rrta_scorm_finalize_certificate(uuid,text,date,date,text,text) from public,anon,authenticated,service_role;
+grant execute on function public.rrta_scorm_finalize_certificate(uuid,text,date,date,text,text) to service_role;
+
 revoke all on public.rrta_scorm_mapping_read,public.rrta_scorm_verified_read from public,anon,authenticated,service_role;
 grant select on public.rrta_scorm_mapping_read,public.rrta_scorm_verified_read to service_role;
 commit;

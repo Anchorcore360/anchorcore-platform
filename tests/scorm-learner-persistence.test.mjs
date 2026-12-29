@@ -72,3 +72,14 @@ test('verification persistence handles bigint ID and exact idempotent replay wit
  await assert.rejects(verification.recordVerifiedCompletion({...verifiedRecord,provider_record_id:'different'}),e=>e.code==='verified_completion_conflict');
  await assert.rejects(verification.recordVerifiedCompletion({...verifiedRecord,catalogue_course_id:9007199254740992}),e=>e.code==='invalid_catalogue_reference');
 });
+test('certificate finalization calls only the narrow RPC with exact private object reference',async()=>{
+ let calls=0;
+ const {verification}=learnerPersistence({supabaseUrl:'https://database.example',secretKey:'sb_secret_test',lookupGovernance:async()=>null,fetchImpl:async(url,opts)=>{
+  calls++;assert.equal(url.pathname,'/rest/v1/rpc/rrta_scorm_finalize_certificate');assert.equal(opts.method,'POST');
+  const body=JSON.parse(opts.body);assert.equal(body.p_attempt_id,ID);assert.equal(body.p_pdf_sha256,SHA);assert.equal(body.p_certificate_number,'TEST-123');
+  return Response.json([{certificate_id:'9007199254740993',certificate_job:'issued'}]);
+ }});
+ const input={attempt_id:ID,certificate_number:'TEST-123',issue_date:'2026-01-01',expiry_date:null,object_key:'scorm/'+ID+'/'+SHA+'.pdf',pdf_sha256:SHA};
+ assert.equal((await verification.finalizeCertificate(input)).certificate_id,'9007199254740993');
+ await assert.rejects(verification.finalizeCertificate({...input,object_key:'other/file.pdf'}));assert.equal(calls,1);
+});
