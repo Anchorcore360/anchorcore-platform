@@ -92,3 +92,14 @@ test('accepts a visibility-change commit from existing shim',async()=>{
  const {launch,send}=setup(),s=await launch();await send(s.session_token,{type:'initialize',seq:1});
  const r=await send(s.session_token,{type:'commit',seq:2,reason:'hidden',values:[['cmi.core.lesson_location','x']]});assert.equal(r.attempt.bookmark,'x');
 });
+
+test('content capability is distinct from commit token and only hashes are persisted',async()=>{
+ const {launch,send,store}=setup(),s=await launch();
+ assert.notEqual(s.session_token,s.content_token);
+ await rejects(send(s.content_token,{type:'initialize',seq:1}),'session_not_found');
+ const saved=await store.load(ASSIGNMENT);
+ assert.notEqual(saved.session.contentHash,s.content_token);
+ assert.notEqual(saved.session.tokenHash,s.session_token);
+ assert.equal(JSON.stringify(saved).includes(s.content_token),false);
+ assert.equal(JSON.stringify(saved).includes(s.session_token),false);
+});
