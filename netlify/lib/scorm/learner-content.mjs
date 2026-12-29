@@ -1,6 +1,6 @@
 // Learner content is served only on a dedicated, content-only origin.
 // No user identity, auth token, or write capability is passed to package scripts.
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { LearnerError, requirePublication } from './learner-runtime.mjs';
 import { buildCsp, contentHeaders, injectScript, safeContentPath } from './pilot.mjs';
 import { normaliseOrigin } from './origins.mjs';
@@ -34,7 +34,7 @@ export function learnerContent({store,publications,contentStore,appOrigin,sandbo
       const path=index.launch_path.split('/').map(encodeURIComponent).join('/');
       const query=typeof index.launch_query==='string'&&index.launch_query.length<=4096?index.launch_query:'';
       const url=new URL(sandbox+LEARNER_CONTENT_PREFIX+launch.content_token+'/'+path+(query?'?'+query:''));
-      return {session_token:launch.session_token,nonce:launch.nonce,expires_at:launch.expires_at,attempt:launch.attempt,
+      return {session_token:launch.session_token,shell_token:randomBytes(32).toString('base64url'),nonce:launch.nonce,expires_at:launch.expires_at,attempt:launch.attempt,
         launch_url:url.href,content_origin:sandbox,expected_message_origin:sandbox,
         expected_launch_csp:csp(index.launch_path),iframe_sandbox:'allow-scripts allow-forms allow-same-origin'};
     },
