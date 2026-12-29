@@ -748,6 +748,7 @@
     <script src="portal-navigation.js?v=20261127-myrrt"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="device-wallet.js?v=20261229"></script>
     <script>
       const db = window.supabase.createClient(
         "https://qgbpotjqggeodxqcwkgj.supabase.co",
@@ -1005,11 +1006,11 @@
       function renderDigitalEmployeeCard(){
         const host=document.getElementById('qrBody'),token=profile.verification_token;
         const direct=['direct_staff','rrt'].includes(String(profile.worker_type||'').toLowerCase())&&/^(rrt|rapid response telecoms(?: ltd| limited)?)$/i.test(String(profile.organisation||'').trim());
-        if(!direct){host.innerHTML=token?'<h2>My competency card</h2><p class="muted">Scan to view your live competency record.</p><div class="profile-qr"><span id="qrPageCode"></span></div><a class="btn" href="'+esc(verificationUrl())+'">Open verification record</a>':'<p class="muted">A verification token has not yet been issued.</p>';if(token)renderQrInto('qrPageCode');return}
+        if(!direct){host.innerHTML=token?'<h2>My competency card</h2><p class="muted">Scan to view your live competency record.</p><div class="profile-qr"><span id="qrPageCode"></span></div><a class="btn" href="'+esc(verificationUrl())+'">Open verification record</a>':'<p class="muted">A verification token has not yet been issued.</p>';if(token){renderQrInto('qrPageCode');window.RRTAWallet?.(db,host);}return}
         host.innerHTML='<div class="digital-card-layout"><article class="digital-employee-card" aria-label="Digital employee profile card"><div class="digital-card-top"><div class="digital-card-photo" id="digitalCardPhoto"></div><img class="digital-card-logo" id="digitalCardLogo" alt="Rapid Response Telecoms"><div class="digital-card-qr">'+(token?'<div id="qrPageCode"></div>':'<span>QR not issued</span>')+'</div></div><div class="digital-card-info"><small>RRT EMPLOYEE · DIGITAL PROFILE</small><h2>'+esc(profile.full_name||'Employee')+'</h2><p>'+esc(profile.job_title||'Employee')+'</p><p>Card ID: '+esc(profile.employee_number?'RRT ID '+profile.employee_number:'Not recorded')+'</p><div class="digital-card-footer">Rapid Response Telecoms · Integrity Breeds Trust</div></div></article><aside class="digital-card-help"><h2>Your digital employee card</h2><p>Show your card on your phone when identification is requested. Scan the QR code to open your current approved competency record.</p>'+(token?'<a class="btn" href="'+esc(verificationUrl())+'" target="_blank" rel="noopener">Open live verification record ↗</a>':'<p class="muted">Contact the Academy to activate your verification QR.</p>')+'<p class="muted">Digital profile reference only; not a separately issued physical ID or proof of authorisation to work.</p></aside></div>';
         document.getElementById('digitalCardPhoto').innerHTML=document.getElementById('initials').innerHTML;
         const logo=document.getElementById('digitalCardLogo');logo.src=window.RRPortalAssets?.telecoms||document.querySelector('.sidebar .brand img, .sidebar img')?.src||'';
-        if(token)renderQrInto('qrPageCode');
+        if(token){renderQrInto('qrPageCode');window.RRTAWallet?.(db,host);}
       }
       function verificationUrl() {
         return new URL(
