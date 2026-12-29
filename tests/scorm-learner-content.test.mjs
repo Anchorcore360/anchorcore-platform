@@ -63,3 +63,18 @@ test('existing pilot CSP remains unchanged by default',()=>{
  const csp=buildCsp({contentOrigin:sandbox,token,appOrigin:app,allowed:[],separateOrigin:true});
  assert.match(csp,/\/api\/scorm\/pilot\/content\//);assert.match(csp,/\/api\/scorm\/pilot\/csp-report\//);
 });
+test('existing content-only guard admits learner content but never learner API',async()=>{
+ const {guardContentSandbox}=await import('../netlify/lib/scorm/production-sandbox.mjs');
+ const s=setup(),pair={appOrigin:app,sandboxOrigin:sandbox};
+ const next=async req=>{assert.equal(req.headers.has('authorization'),false);assert.equal(req.headers.has('cookie'),false);return s.handler(req);};
+ const d=await s.content.describe(s.launch);
+ const response=await guardContentSandbox(new Request(d.launch_url,{headers:{authorization:'Bearer fake',cookie:'secret'}}),{next},pair);
+ assert.equal(response.status,200);assert.equal(response.headers.get('X-RRTA-Sandbox-Guard'),'rrta-content-only-v1');
+ const refused=await guardContentSandbox(new Request(sandbox+'/api/scorm/learner/launch',{method:'POST'}),{next},pair);
+ assert.equal(refused.status,404);
+});
+test('governance adapter requires current supplier approval and approved exact origins',async()=>{
+ const {learnerGovernance}=await import('../netlify/lib/scorm/learner-governance.mjs');
+ const lookup=learnerGovernance({getPackage:async()=>({supplier_id:id,sha256:sha}),getSupplier:async()=>({id,status:'approved',licensing_confirmed:true,data_sharing_reviewed:true}),listOrigins:async()=>[{supplier_id:id,status:'approved',origin:'https://supplier.example.com'},{supplier_id:id,status:'revoked',origin:'https://old.example.com'}]});
+ const result=await lookup(id);assert.equal(result.licence_confirmed,true);assert.deepEqual(result.allowed_origins,['https://supplier.example.com']);
+});
