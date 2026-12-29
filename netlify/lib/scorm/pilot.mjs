@@ -176,7 +176,7 @@ export async function createPilotSession({ sb, store, contentStore, repo, user, 
   const launchPath = index.launch_path.split('/').map(encodeURIComponent).join('/');
   return {
     session_id: session.id, token, nonce, expires_at: expires.toISOString(),
-    launch_url: `${contentOrigin}${contentPrefix}${token}/${launchPath}${index.launch_query ? '?' + index.launch_query : ''}`,
+    launch_url: `${contentOrigin}${CONTENT_PREFIX}${token}/${launchPath}${index.launch_query ? '?' + index.launch_query : ''}`,
     content_origin: contentOrigin,
     sandbox_mode: sandboxOrigin ? 'separate-origin' : 'opaque-origin',
     // Messages from an opaque-origin document always carry origin "null".
