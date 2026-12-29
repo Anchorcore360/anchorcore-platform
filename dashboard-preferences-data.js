@@ -1,0 +1,12 @@
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.RRTADashboardPreferences=factory();})(typeof window!=='undefined'?window:globalThis,function(){
+ const KEYS=["notifications","accreditations","compliance","upload","card","profile","bookings","messages","requests","learning","evidence","announcements","team","companyMatrix","jobRoleMatrix","academy","home","people","trainingNeeds","scanCard","diary","records","more","capture","bulkCapture","profilePhoto","renewals","manageUsers","search","trainingHistory"];
+ const cleanIds=x=>[...new Set((Array.isArray(x)?x:[]).filter(v=>KEYS.includes(v)))].slice(0,12);
+ const defaults=(scope,manager=false)=>scope==='academy'?['capture','bulkCapture','profilePhoto','people','trainingNeeds','companyMatrix','messages','announcements']:manager?['team','companyMatrix','jobRoleMatrix','accreditations','learning','card']:['accreditations','compliance','learning','card','upload','bookings'];
+ function visible(ids,available){const allow=new Set(available);return cleanIds(ids).filter(id=>allow.has(id));}
+ function mergeVisible(base,selected,available){const out=[...visible(selected,available),...cleanIds(base).filter(x=>!available.includes(x))];if(out.length>12)throw Error('Choose up to 12 favourite functions across your devices.');return out;}
+ function move(ids,id,delta){const next=[...ids],i=next.indexOf(id),j=i+delta;if(i<0||j<0||j>=next.length)return next;[next[i],next[j]]=[next[j],next[i]];return next;}
+ async function read(client,uid,scope){const r=await client.from('rrta_dashboard_preferences').select('shortcuts,layout,updated_at').eq('user_id',uid).eq('scope',scope).maybeSingle();if(r.error)throw r.error;return r.data?{ids:cleanIds(r.data.shortcuts),layout:r.data.layout==='list'?'list':'tiles'}:null;}
+ async function write(client,uid,scope,ids,layout){if(!uid||!['personal','academy'].includes(scope))throw Error('Invalid dashboard scope');const clean=cleanIds(ids);if(!Array.isArray(ids)||clean.length!==ids.length)throw Error('Invalid favourite functions');if(!['tiles','list'].includes(layout))throw Error('Invalid layout');const r=await client.from('rrta_dashboard_preferences').upsert({user_id:uid,scope,shortcuts:clean,layout},{onConflict:'user_id,scope'});if(r.error)throw r.error;return {ids:clean,layout};}
+ const canonical=(id)=>{const key=String(id||'').replace(/^function:/,'');return KEYS.includes(key)?key:null;};
+ return {KEYS,cleanIds,defaults,visible,mergeVisible,move,read,write,canonical};
+});
