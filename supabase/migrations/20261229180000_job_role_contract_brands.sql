@@ -7,7 +7,5 @@ alter table public.job_roles
     and array_position(contract_brands, null) is null
   );
 update public.job_roles set contract_brands = array['quickline']::text[]
-where name in ('Home Pre-Installs','QL Pre-Install MEWP') and active;
-update public.job_roles set contract_brands = array['its']::text[]
-where name = 'ITS - Buisness Installs' and active;
+where name = 'Home Pre-Installs' and active;
 comment on column public.job_roles.contract_brands is 'Optional contract logos; does not affect job role requirements or workforce assignments.';
