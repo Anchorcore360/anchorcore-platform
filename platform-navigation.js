@@ -4,6 +4,7 @@ const icon=n=>`<span class="portal-nav-icon">${I[n]||I.course}</span>`;
 const academyMenu=[
 {type:'link',label:'Dashboard',icon:'dashboard',href:'compliance-dashboard.html'},
 {type:'link',label:'Academy inbox',icon:'request',href:'academy-inbox.html'},
+{type:'link',label:'Announcements',icon:'request',href:'academy-announcements.html'},
 {type:'group',label:'People',icon:'people',items:[['Active People','people','manage-people.html'],['New Starters · 16 Weeks','people','manage-people.html?status=new'],['Inactive People','people','manage-people.html?status=inactive'],['Archived History','people','archived-people.html'],['Companies','company','manage-companies.html'],['Teams & Managers','people','compliance-teams.html']]},
 {type:'group',label:'Operational Compliance',icon:'matrix',items:[['RRT Employee Matrix','matrix','training-matrix.html'],['Subcontractor Matrix','matrix','training-matrix.html?view=subcontractor'],['Job Role / Contract Matrix','matrix','compliance.html'],['Training Needs','report','training-needs.html'],['Reviews & Requests','request','requests-review.html'],['Bulk Certificate Upload','upload','bulk-accreditation-upload.html'],['Cards & QR','qr','employee-card-preview.html']]},
 {type:'group',label:'Learning Management',icon:'course',items:[['LMS Dashboard','dashboard','academy-online-learning.html'],['Course Library','course','academy-online-learning.html?view=library'],['Assign Learning','people','academy-online-learning.html?view=assign'],['Learner Matrix','matrix','learning-matrix.html'],['Learning Needs','report','learning-matrix.html?view=needs'],['Learning Groups','people','learning-matrix.html?view=groups'],['Learning Requirements Matrix','matrix','learning-matrix.html?view=requirements'],['Certificates','award','academy-online-learning.html?view=certificates'],['LMS Reports','report','academy-online-learning.html?view=reports'],['LMS Settings','course','learning-matrix.html?view=catalogue']]},
@@ -15,6 +16,7 @@ const learnerMenu=[
 {type:'link',label:'My Dashboard',icon:'dashboard',href:'learner-portal.html'},
 {type:'link',label:'My Profile',icon:'user',href:'learner-portal.html#profile'},
 {type:'link',label:'Send message to RRTA',icon:'request',href:'my-messages.html'},
+{type:'link',label:'Announcements',icon:'request',href:'my-announcements.html'},
 {type:'link',label:'My Qualifications & Certificates',icon:'award',href:'learner-portal.html#accreditations'},
 {type:'link',label:'My Online Learning',icon:'course',href:'online-learning.html'},
 {type:'link',label:'Submit Evidence / Requests',icon:'request',href:'learner-portal.html#requests'},
