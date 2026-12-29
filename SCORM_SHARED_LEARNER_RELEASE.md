@@ -1,23 +1,31 @@
 # Shared RRTA learner SCORM release — development checkpoint
 
-**Not a production release.** This branch adds a learner-authorised SCORM 1.2 runtime and authenticated read-only Supabase adapter. The Academy synthetic pilot remains separate and the existing publishing gate is unchanged.
+**Not a production release.** The desktop and mobile branches now contain the shared learner-authorised SCORM 1.2 player drafts. No production schema, records, credentials, supplier approval settings, deployment, APK or OTA channel have been changed. Wesley confirmed licence authorisation for desktop and mobile use on 29 December 2026; actual supplier data-sharing terms, exact allowed origins, package mapping and playback/reporting evidence still require verification. The Academy synthetic pilot and publishing gate remain unchanged.
 
-## Tested core
-- Existing Supabase user identity and active learner access, assignment ownership and course visibility.
-- A publication must point to an immutable package hash, current approved supplier and evidence of licence, data-sharing terms, desktop/android compatibility and reporting tests.
-- A server-owned attempt and expiring session; new login replaces the old session capability.
-- SCORM 1.2 initialization, progress snapshots, suspend/resume, reported scores, sequence checking, duplicate retry, atomic compare-and-swap storage contract.
-- No third-party course receives Supabase credentials or an actual learner ID. The external identity is pseudonymous.
-- Reported outcomes are not independent proof and cannot mint certificates.
-- Local targeted test command: `node --test tests/scorm-learner-auth.test.mjs tests/scorm-learner-runtime.test.mjs` (19 tests passing with mocked auth/storage and real RRTA SCORM shim).
+## Implemented on the development branches
 
-## Remaining implementation and acceptance checks
-1. Durable private attempt storage with atomic CAS and retained attempt history. Prefer the existing Supabase system as the system of record; no production schema or policy changes have been made. Review the migration, access controls, retention, audit trail and rollback before applying to an isolated test project.
-2. Shared trusted player shell for desktop and mobile. Reuse the pilot content-only origin, immutable snapshots, strict CSP/guard/nonce, MessageChannel and per-session content capability. Keep API bearer credentials outside the course frame. Never use an arbitrary course launch URL, the admin pilot endpoint, or a refresh token passed to mobile WebView. Mobile must use its existing authenticated native session; screen-switch/finish/exit must wait for acknowledged saves, including network retry.
-3. Retake/review attempts without overwriting previous passes. Correctly handle missing or invalid values, offline interruptions and device switches. Verify SCORM 1.2 supported package variants; SCORM 2004 is out of scope unless separately implemented and tested.
-4. Map an approved, licensed staged ZIP to a distinct active online course version and approve exact supplier origins. Exercise the real ZIP under synthetic accounts on desktop and Android (start, media/quiz, suspend, resume on another device, finish, failure and retry). Verify content-origin isolation and cross-user access denial. Never enable all packages based on a synthetic fixture.
-5. Add verified completion, provider evidence and certificate issuance per `ONLINE_LEARNING_VERIFICATION_PLAN.md`. Online assignment/course IDs are UUIDs; existing certificate/course catalogue IDs are bigint. Use an explicit approved mapping or online-specific relation and idempotent issuance. Review legacy direct-write restrictions before making completion authoritative. Preserve existing records.
-6. Deploy only after the integration and permission tests pass; keep existing preview OTA channel/runtime and publish once for the Android test. No native dependency changes in this checkpoint. Dashboard preparation is in rrta-mobile branch `feature/mobile-learning-scorm-preparation`.
+- Existing Supabase learner identity, active account and assignment ownership checks.
+- Separate hashed, expiring content and commit capabilities; pseudonymous learner data only on the isolated content host.
+- Revision-conditional Supabase Data API storage adapter and **unapplied** SQL draft in `docs/scorm-learner-storage-draft.sql` (current state, not a full immutable attempt history).
+- Existing Netlify package snapshot and supplier governance reused. Content denies wrong origins, expired or revoked sessions, missing files and path traversal.
+- Registered Netlify learner status/launch/commit/content routes, explicitly disabled unless `RRTA_SCORM_LEARNER_ENABLED=true` and verified production deploy isolation exists. Do not enable the flag yet.
+- Desktop launch uses current signed-in Supabase session, strict content-only guard/CSP verification and the existing MessageChannel. Ordered save queue retries identical messages without advancing on failure.
+- Mobile candidate uses native Supabase authentication, first-party shell, separate shell capability, and native commit relay; no refresh token or actual user ID is passed into the supplier frame. Integrated into the assigned learning view on the mobile development branch. No native dependency additions.
+- Course-reported outcomes remain unverified; no official completions, certificates, matrix or manager records are written.
 
-## Live audit (read-only)
-On 29 December 2026 the existing storage contained eight staged ZIP objects and zero active non-test SCORM 1.2 courses. The actual publication and provider approvals must be reviewed before release; no live rows, credentials, policies, or deployment settings were changed.
+## Tests
+
+`node --test tests/scorm-learner-*.test.mjs tests/scorm-pilot.test.mjs tests/scorm-production-sandbox.test.mjs`: 60 passed locally, including existing Academy regression tests, SCORM runtime, mock persistence/transport, content isolation, save retry and authentication. Desktop and mobile shell inline scripts parse. Native JSX was reviewed but not built, tested on-device or validated in Expo. No live provider package playback or database migration tests yet. Tests do not prove supplier reporting or certification.
+
+## Release gates
+
+1. Provision an isolated test database, apply reviewed draft through the existing migration process, retest RLS/atomic writes/rollback and GDPR retention. Keep secrets server-only; explicit `RRTA_SCORM_SUPABASE_URL`, `RRTA_SCORM_SUPABASE_PUBLISHABLE_KEY` and `RRTA_SCORM_STORAGE_SECRET` configuration are required. Do not use real learner records for pilot.
+2. Test actual licensed ProTrainings package(s) under synthetic accounts in the existing Academy pilot player. Record confirmed exact supplier origins, data-sharing terms and supported SCORM version. Do not auto-approve scanned origins.
+3. Add retained attempt history, retakes/review and robust handling of page reload, app background or close, offline recovery, expiry and device switches. Current prototype supports one mutable attempt; closure requires further end-to-end tests.
+4. Verify the deployed content-only guard, browser and Android WebView launch, quiz/media, cross-device resume, finish, failing scores and network interruption. Compare provider results to RRTA test results.
+5. Establish authoritative outcome verification and certificate issuance per `ONLINE_LEARNING_VERIFICATION_PLAN.md`. Online assignment/course IDs are UUIDs; certificate/course catalogue IDs are bigint. Explicit mapping and idempotent issuance are required. Review legacy direct writes and manager reporting before activating.
+6. Only after gates pass, publish a single Android OTA preview through the existing channel/runtime, and promote the reviewed desktop release. Do not rebuild the APK unless a native dependency or runtime change actually requires it.
+
+## Read-only live audit
+
+On 29 December 2026 the existing storage contained eight staged ZIP objects and zero active non-test SCORM courses. These are not yet available to learners. Both development branches preserve the current production app.
