@@ -1,0 +1,26 @@
+// Disabled by default, including preview deploys. A production release requires
+// the approved isolated host, storage configuration and the reviewed migration.
+import { getStore } from '@netlify/blobs';
+import { drizzleRepo } from '../lib/scorm/repo-drizzle.mjs';
+import { productionSandbox } from '../lib/scorm/production-sandbox.generated.mjs';
+import { learnerRuntime } from '../lib/scorm/learner-runtime.mjs';
+import { createLearnerAuth } from '../lib/scorm/learner-auth.mjs';
+import { learnerPersistence } from '../lib/scorm/learner-persistence.mjs';
+import { learnerGovernance } from '../lib/scorm/learner-governance.mjs';
+import { learnerContent } from '../lib/scorm/learner-content.mjs';
+import { learnerHandler } from '../lib/scorm/learner-http.mjs';
+
+const unavailable=(status)=>new Response(JSON.stringify({error:status===404?'not_found':'learner_service_unavailable'}),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store','Content-Security-Policy':"sandbox; default-src 'none'; frame-ancestors 'none'",'X-Content-Type-Options':'nosniff'}});
+export default async req=>{
+ if(process.env.RRTA_SCORM_LEARNER_ENABLED!=='true'||!productionSandbox)return unavailable(404);
+ try{
+  const {appOrigin,sandboxOrigin}=productionSandbox;
+  const supabaseUrl=process.env.RRTA_SCORM_SUPABASE_URL,publishableKey=process.env.RRTA_SCORM_SUPABASE_PUBLISHABLE_KEY,secretKey=process.env.RRTA_SCORM_STORAGE_SECRET;
+  if(!supabaseUrl||!publishableKey||!secretKey)return unavailable(503);
+  const persistence=learnerPersistence({supabaseUrl,secretKey,lookupGovernance:learnerGovernance(drizzleRepo())});
+  const runtime=learnerRuntime(persistence);
+  const content=learnerContent({...persistence,appOrigin,sandboxOrigin,contentStore:getStore({name:'scorm-pilot-content',consistency:'strong'})});
+  return await learnerHandler({enabled:true,appOrigin,sandboxOrigin,runtime,content,makeAuth:request=>createLearnerAuth({request,supabaseUrl,publishableKey})})(req);
+ }catch(_){return unavailable(503);}
+};
+export const config={path:['/api/scorm/learner/status','/api/scorm/learner/launch','/api/scorm/learner/commit','/api/scorm/learner/content/*']};
