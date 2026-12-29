@@ -80,29 +80,29 @@ export function learnerRuntime({ store, publications, now = () => Date.now() }) 
       const existing = await store.load(assignmentId);
       if (existing && !pinMatches(existing, subject, p)) deny(409, 'attempt_version_mismatch');
       if (existing?.closed) deny(409, 'attempt_already_finished');
-      const token = randomToken(), nonce = randomToken();
+      const token = randomToken(), contentToken = randomToken(), nonce = randomToken();
       const base = existing || {
         ...subject, publicationId: p.id, sha256: p.sha256, attemptId: randomUUID(),
         externalLearnerId: 'RRTA-' + randomBytes(16).toString('hex'),
         values: [], reportedStatus: 'not attempted', reportedScore: '', bookmark: '',
         exitMode: '', totalTime: '0000:00:00.00', closed: false, sessionCount: 0
       };
+      const initial = {
+        student_id: base.externalLearnerId, student_name: 'RRTA Learner',
+        credit: 'credit', lesson_mode: 'normal',
+        entry: existing ? 'resume' : 'ab-initio', total_time: base.totalTime,
+        mastery_score: p.mastery_score == null ? '' : String(p.mastery_score),
+        values: base.values.filter(([key]) => key !== 'cmi.core.session_time' && key !== 'cmi.core.exit')
+      };
       const persisted = {
         ...base, revision: (existing?.revision || 0) + 1, sessionCount: base.sessionCount + 1,
-        session: { tokenHash: hash(token), nonce, expiresAt: now() + ttl, lastSeq: 0, lastDigest: null, initialized: false, ended: false }
+        session: { tokenHash: hash(token), contentHash: hash(contentToken), nonce, initial, expiresAt: now() + ttl, lastSeq: 0, lastDigest: null, initialized: false, ended: false }
       };
       if (await store.compareAndSwap(assignmentId, existing?.revision ?? null, persisted)) {
         return {
-          session_token: token, nonce, expires_at: persisted.session.expiresAt,
+          session_token: token, content_token: contentToken, nonce, expires_at: persisted.session.expiresAt,
           publication_id: p.id, content_sha256: p.sha256,
-          attempt: summary(persisted),
-          initial: {
-            student_id: persisted.externalLearnerId, student_name: 'RRTA Learner',
-            credit: 'credit', lesson_mode: 'normal',
-            entry: existing ? 'resume' : 'ab-initio', total_time: persisted.totalTime,
-            mastery_score: p.mastery_score == null ? '' : String(p.mastery_score),
-            values: persisted.values.filter(([key]) => key !== 'cmi.core.session_time' && key !== 'cmi.core.exit')
-          }
+          attempt: summary(persisted), initial
         };
       }
     }
@@ -157,5 +157,12 @@ export function learnerRuntime({ store, publications, now = () => Date.now() }) 
     }
     deny(409, 'concurrent_commit');
   }
-  return { launch, commit };
+  async function status({auth,assignmentId}) {
+    const {subject,publication:p}=await context(auth,assignmentId);
+    const old=await store.load(assignmentId);
+    if(old&&!pinMatches(old,subject,p))deny(409,'attempt_version_mismatch');
+    return {available:true,attempt:old?summary(old):null};
+  }
+  return { launch, commit, status };
 }
+
