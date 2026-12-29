@@ -69,6 +69,13 @@ export function learnerPersistence({supabaseUrl,secretKey,lookupGovernance,fetch
   const verification={
     getFinalAttempt,
     getCertificateJob:getVerified,
+    async listProfileCertificates(learnerId,offset=0){
+      if(!Number.isSafeInteger(offset)||offset<0||offset>10000)throw new LearnerError(400,'invalid_offset');
+      return request('rrta_scorm_profile_certificates','GET',{select:'learner_id,attempt_id,certificate_id,course_title,certificate_number,issue_date,expiry_date',learner_id:'eq.'+valid(learnerId,UUID),order:'issue_date.desc,attempt_id.asc',limit:'51',offset:String(offset)},undefined,undefined,51);
+    },
+    getProfileCertificate(learnerId,attemptId){
+      return request('rrta_scorm_profile_certificates','GET',{select:'learner_id,attempt_id,certificate_id,object_key,pdf_sha256',learner_id:'eq.'+valid(learnerId,UUID),attempt_id:'eq.'+valid(attemptId,UUID),limit:'2'});
+    },
     async finalizeCertificate(input){
       const attempt=valid(input.attempt_id,UUID);
       const hash=valid(input.pdf_sha256,SHA);

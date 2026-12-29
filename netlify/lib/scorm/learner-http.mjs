@@ -13,7 +13,7 @@ async function body(req){
  for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit){await reader.cancel();fail(413,'message_too_large');}chunks.push(Buffer.from(value));}
  try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch(_){fail(400,'invalid_request');}
 }
-export function learnerHandler({enabled=false,appOrigin,sandboxOrigin,runtime,content,makeAuth,managerReport}){
+export function learnerHandler({enabled=false,appOrigin,sandboxOrigin,runtime,content,makeAuth,managerReport,profileDocuments}){
  return async req=>{
   try{
    const url=new URL(req.url);if(!enabled)fail(404,'not_found');
@@ -24,7 +24,7 @@ export function learnerHandler({enabled=false,appOrigin,sandboxOrigin,runtime,co
     const response=await content.serve({token:rest.slice(0,slash),path:rest.slice(slash+1),requestOrigin:url.origin});
     return new Response(req.method==='HEAD'?null:response.body,{status:response.status,headers:response.headers});
    }
-   if(url.origin!==appOrigin||!['status','launch','commit','manager-report'].includes(url.pathname.slice(API.length))||!url.pathname.startsWith(API))fail(404,'not_found');
+   if(url.origin!==appOrigin||!['status','launch','commit','manager-report','certificate-list','certificate-open'].includes(url.pathname.slice(API.length))||!url.pathname.startsWith(API))fail(404,'not_found');
    if(req.method!=='POST')fail(405,'method_not_allowed');
    const origin=req.headers.get('origin');
    if(origin&&origin!==appOrigin)fail(403,'origin_not_allowed');
@@ -32,6 +32,11 @@ export function learnerHandler({enabled=false,appOrigin,sandboxOrigin,runtime,co
    if(!input||Array.isArray(input)||typeof input!=='object')fail(400,'invalid_request');
    const common={auth,assignmentId:input.assignment_id};
    const type=url.pathname.slice(API.length);
+   if(type==='certificate-list'||type==='certificate-open'){
+    if(!profileDocuments)fail(404,'not_found');
+    const args={auth,profileId:input.profile_id};
+    return json(200,type==='certificate-list'?await profileDocuments.list({...args,offset:input.offset??0}):await profileDocuments.open({...args,attemptId:input.attempt_id}));
+   }
    if(type==='manager-report'){
     if(!managerReport)fail(404,'not_found');
     return json(200,await managerReport({auth,memberId:input.member_id,offset:input.offset??0}));

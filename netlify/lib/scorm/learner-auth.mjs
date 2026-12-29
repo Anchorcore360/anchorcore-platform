@@ -36,7 +36,7 @@ export function createLearnerAuth({ request, supabaseUrl, publishableKey, fetchI
     getProfile(id) {
       return row('profiles','role,permission_level,account_status,login_enabled,must_change_password,organisational_access_role,portal_access_role',{id:'eq.'+validId(id)});
     },
-    getPortalAccess(id) { return row('portal_access','learner_portal,workforce_manager',{user_id:'eq.'+validId(id)}); },
+    getPortalAccess(id) { return row('portal_access','learner_portal,workforce_manager,academy_admin',{user_id:'eq.'+validId(id)}); },
     getManagedMember(managerId,memberId) {
       const manager=validId(managerId),id=validId(memberId);
       return row('profiles','id,manager_1_id,manager_2_id,manager_3_id',{

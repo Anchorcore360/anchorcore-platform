@@ -162,12 +162,15 @@ create table public.rrta_scorm_certificate_jobs (
  certificate_id bigint unique references public.certificates(id) on delete restrict,
  supplier_id uuid,
  supplier_certificate_number text,
+ course_title text,
+ issue_date date,
+ expiry_date date,
  object_key text,
  pdf_sha256 text check (pdf_sha256 ~ '^[a-f0-9]{64}$'),
  unique(supplier_id,supplier_certificate_number),
  created_at timestamptz not null default now(),
  check ((status = 'issued') = (certificate_id is not null)),
- check (status <> 'issued' or (supplier_id is not null and supplier_certificate_number is not null and object_key is not null and pdf_sha256 is not null))
+ check (status <> 'issued' or (supplier_id is not null and supplier_certificate_number is not null and course_title is not null and issue_date is not null and object_key is not null and pdf_sha256 is not null))
 );
 alter table public.rrta_scorm_certificate_mappings enable row level security;
 alter table public.rrta_scorm_verified_completions enable row level security;
@@ -257,6 +260,7 @@ language plpgsql security definer set search_path = '' as $$
 declare j public.rrta_scorm_certificate_jobs%rowtype;
  v public.rrta_scorm_verified_completions%rowtype;
  issued_id bigint;
+ issued_course_title text;
 begin
  if current_setting('role',true) is distinct from 'service_role' then raise exception 'Service role required'; end if;
  if p_certificate_number is null or length(p_certificate_number) not between 1 and 250
@@ -277,7 +281,7 @@ begin
   return query select j.certificate_id::text,j.status; return;
  end if;
  if p_issue_date < (v.verified_completed_at at time zone 'UTC')::date then raise exception 'Certificate predates completion'; end if;
- perform 1 from public.rrta_scorm_publications p
+ select c.title into issued_course_title from public.rrta_scorm_publications p
  join public.rrta_scorm_certificate_mappings m on m.publication_id=p.id
  join public.online_course_assignments x on x.id=v.assignment_id
  join public.online_courses o on o.id=x.course_id
@@ -294,7 +298,7 @@ begin
  returning id into issued_id;
  update public.rrta_scorm_certificate_jobs q
  set status='issued',certificate_id=issued_id,supplier_id=v.supplier_id,
- supplier_certificate_number=p_certificate_number,object_key=p_object_key,pdf_sha256=p_pdf_sha256
+ supplier_certificate_number=p_certificate_number,course_title=issued_course_title,issue_date=p_issue_date,expiry_date=p_expiry_date,object_key=p_object_key,pdf_sha256=p_pdf_sha256
  where q.attempt_id=p_attempt_id;
  return query select issued_id::text,'issued'::text;
 end;
@@ -313,5 +317,16 @@ grant execute on function public.rrta_scorm_finalize_certificate(uuid,text,date,
 
 revoke all on public.rrta_scorm_mapping_read,public.rrta_scorm_verified_read from public,anon,authenticated,service_role;
 grant select on public.rrta_scorm_mapping_read,public.rrta_scorm_verified_read to service_role;
+-- Profile display uses the issued certificate snapshot, even if the course
+-- is subsequently retired. The server scopes every lookup to the authorized
+-- profile; object paths and hashes are never returned by the list API.
+create view public.rrta_scorm_profile_certificates with (security_invoker=true) as
+select v.learner_id,j.attempt_id,j.certificate_id::text as certificate_id,
+ j.course_title,j.supplier_certificate_number as certificate_number,j.issue_date,j.expiry_date,
+ j.object_key,j.pdf_sha256
+from public.rrta_scorm_certificate_jobs j join public.rrta_scorm_verified_completions v using(attempt_id)
+where j.status='issued';
+revoke all on public.rrta_scorm_profile_certificates from public,anon,authenticated,service_role;
+grant select on public.rrta_scorm_profile_certificates to service_role;
 commit;
 
