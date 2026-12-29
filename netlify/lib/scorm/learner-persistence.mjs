@@ -10,7 +10,7 @@ export function learnerPersistence({supabaseUrl,secretKey,lookupGovernance,fetch
   const root=new URL(supabaseUrl);
   if(root.protocol!=='https:'||root.username||root.password||root.pathname!=='/'||root.hash||root.search||
      typeof secretKey!=='string'||!secretKey.startsWith('sb_secret_'))throw new LearnerError(500,'invalid_storage_configuration');
-  async function request(table,method,params,body,prefer) {
+  async function request(table,method,params,body,prefer,maxRows=1) {
     const url=new URL('/rest/v1/'+table,root);
     for(const [k,v] of Object.entries(params||{}))url.searchParams.set(k,v);
     const headers={apikey:secretKey,Accept:'application/json'};
@@ -22,8 +22,8 @@ export function learnerPersistence({supabaseUrl,secretKey,lookupGovernance,fetch
     if(!r.ok)throw new LearnerError(503,'runtime_storage_unavailable');
     let rows;
     try{rows=await r.json();}catch(_){throw new LearnerError(503,'invalid_storage_response');}
-    if(!Array.isArray(rows)||rows.length>1)throw new LearnerError(503,'invalid_storage_response');
-    return rows[0]||null;
+    if(!Array.isArray(rows)||rows.length>maxRows)throw new LearnerError(503,'invalid_storage_response');
+    return maxRows===1?rows[0]||null:rows;
   }
   const getState=async filters=>{
     const row=await request(stateTable,'GET',{select:'assignment_id,revision,content_hash,state',limit:'2',...filters});
@@ -62,6 +62,46 @@ export function learnerPersistence({supabaseUrl,secretKey,lookupGovernance,fetch
         allowed_origins:validGovernance?governance.allowed_origins||[]:[]};
     }
   };
-  return {store,publications};
+  // Verification remains server-only. The SQL draft returns bigint IDs
+  // as text through restricted views, avoiding silent JSON precision loss.
+  const getFinalAttempt=async id=>request('rrta_scorm_attempt_results','GET',{select:'*',attempt_id:'eq.'+valid(id,UUID),limit:'2'});
+  const getVerified=async id=>request('rrta_scorm_verified_read','GET',{select:'*',attempt_id:'eq.'+valid(id,UUID),limit:'2'});
+  const verification={
+    getFinalAttempt,
+    getActivePublication:publications.getActive,
+    getApprovedMapping(id){return request('rrta_scorm_mapping_read','GET',{select:'*',publication_id:'eq.'+valid(id,UUID),approved:'eq.true',limit:'2'});},
+    async recordVerifiedCompletion(input){
+      // Coordinator supplies an exact whitelisted record, never a request body.
+      const fields=['attempt_id','assignment_id','learner_id','online_course_id','publication_id','catalogue_course_id','supplier_id','provider_record_id','evidence_sha256','verified_score','verified_completed_at','template_version'];
+      const record=Object.fromEntries(fields.map(k=>[k,input[k]]));
+      for(const k of ['attempt_id','assignment_id','learner_id','online_course_id','publication_id','supplier_id'])valid(record[k],UUID);
+      valid(record.evidence_sha256,SHA);
+      if(typeof record.catalogue_course_id!=='string'||!/^[1-9][0-9]{0,18}$/.test(record.catalogue_course_id)||BigInt(record.catalogue_course_id)>9223372036854775807n)
+        throw new LearnerError(400,'invalid_catalogue_reference');
+      // Conflict on another attempt's provider record or assignment is an error.
+      // Exact attempt replay can be accepted only if every recorded field matches.
+      const inserted=await request('rrta_scorm_verified_completions','POST',{on_conflict:'attempt_id',select:'attempt_id'},record,'resolution=ignore-duplicates,return=representation');
+      if(inserted&&inserted.attempt_id!==record.attempt_id)throw new LearnerError(503,'invalid_storage_response');
+      const row=await getVerified(record.attempt_id);
+      const same=(k)=>k==='verified_completed_at'?Date.parse(row?.[k])===Date.parse(record[k]):k==='verified_score'?row?.[k]===record[k]:row?.[k]===record[k];
+      if(!row||!fields.every(same))throw new LearnerError(409,'verified_completion_conflict');
+      if(!['pending','failed','issued'].includes(row.certificate_job))throw new LearnerError(503,'invalid_storage_response');
+      return row;
+    },
+    async listAssignmentVerifications(ids){
+      if(!Array.isArray(ids)||ids.length>50)throw new LearnerError(400,'invalid_storage_reference');
+      if(!ids.length)return [];
+      const unique=[...new Set(ids.map(x=>valid(x,UUID)))];
+      const rows=await request('rrta_scorm_verified_read','GET',{select:'attempt_id,assignment_id,learner_id,online_course_id,verified_score,verified_completed_at,certificate_job',assignment_id:'in.('+unique.join(',')+')',limit:'51'},undefined,undefined,50);
+      if(rows.some(r=>!unique.includes(r.assignment_id))||new Set(rows.map(r=>r.assignment_id)).size!==rows.length)throw new LearnerError(503,'invalid_storage_response');
+      return rows;
+    },
+    async getAssignmentVerification(assignmentId){
+      const row=await request('rrta_scorm_verified_read','GET',{select:'attempt_id,assignment_id,learner_id,online_course_id,verified_score,verified_completed_at,certificate_job',assignment_id:'eq.'+valid(assignmentId,UUID),limit:'2'});
+      if(row&&row.assignment_id!==assignmentId)throw new LearnerError(503,'invalid_storage_response');
+      return row;
+    }
+  };
+  return {store,publications,verification};
 }
 

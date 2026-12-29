@@ -73,7 +73,7 @@ const summary = (record, publication) => ({
 // compareAndSwap(assignmentId, expectedRevision, next) => boolean; null revision means
 // insert only if absent; update must compare revision atomically. The adapter must
 // protect these records from direct learner writes and preserve audit history.
-export function learnerRuntime({ store, publications, now = () => Date.now() }) {
+export function learnerRuntime({ store, publications, verification, now = () => Date.now() }) {
   async function context(auth, assignmentId) {
     const subject = await authorizeAssignment({ auth, assignmentId });
     const publication = requirePublication(await publications.getActive(subject.courseId), subject.courseId);
@@ -179,7 +179,18 @@ export function learnerRuntime({ store, publications, now = () => Date.now() }) 
     const {subject,publication:p}=await context(auth,assignmentId);
     const old=await store.load(assignmentId);
     if(old&&!pinMatches(old,subject,p))deny(409,'attempt_version_mismatch');
-    return {available:true,attempt:old?summary(old,p):null};
+    const attempt=old?summary(old,p):null;
+    if(old?.closed&&verification){
+      const result=await verification.getAssignmentVerification(assignmentId);
+      if(result){
+        if(result.attempt_id!==old.attemptId||result.assignment_id!==subject.assignmentId||
+           result.learner_id!==subject.userId||result.online_course_id!==subject.courseId||
+           !['pending','failed','issued'].includes(result.certificate_job))deny(503,'invalid_verification_response');
+        Object.assign(attempt,{verified:true,certificate_eligible:true,certificate_status:result.certificate_job,
+          verified_score:result.verified_score,verified_completed_at:result.verified_completed_at});
+      }
+    }
+    return {available:true,attempt};
   }
   return { launch, commit, status };
 }

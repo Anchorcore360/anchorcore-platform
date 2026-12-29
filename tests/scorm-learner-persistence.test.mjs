@@ -41,3 +41,34 @@ test('rejects unsafe storage configuration and references',async()=>{
  const {store}=setup();assert.throws(()=>learnerPersistence({supabaseUrl:'http://database.example',secretKey:'sb_secret_test'}));
  assert.throws(()=>store.load('not-uuid'));await assert.rejects(store.compareAndSwap(ID,null,state(2)),e=>e.code==='invalid_state_transition');
 });
+const verifiedRecord={
+ attempt_id:ID,assignment_id:ID,learner_id:ID,online_course_id:COURSE,publication_id:ID,
+ catalogue_course_id:'9007199254740993',supplier_id:ID,provider_record_id:'trusted-result',
+ evidence_sha256:SHA,verified_score:85,verified_completed_at:'2026-01-01T12:00:00.000Z',template_version:'rrta-v1'
+};
+function verificationFixture(){
+ let saved=null,posts=0;
+ const fetchImpl=async(url,opts)=>{
+  assert.equal(opts.headers.apikey,'sb_secret_test');
+  if(url.pathname.endsWith('rrta_scorm_verified_completions')){
+   assert.equal(opts.method,'POST');assert.equal(url.searchParams.get('on_conflict'),'attempt_id');
+   assert.match(opts.headers.Prefer,/ignore-duplicates/);posts++;
+   if(saved)return Response.json([]);
+   saved={...JSON.parse(opts.body),certificate_job:'pending'};
+   return Response.json([{attempt_id:saved.attempt_id}]);
+  }
+  if(url.pathname.endsWith('rrta_scorm_verified_read'))return Response.json(saved?[saved]:[]);
+  if(url.pathname.endsWith('rrta_scorm_mapping_read'))return Response.json([{publication_id:ID,online_course_id:COURSE,catalogue_course_id:'9007199254740993',approved:true,template_version:'rrta-v1'}]);
+  return Response.json([]);
+ };
+ return {...learnerPersistence({supabaseUrl:'https://database.example',secretKey:'sb_secret_test',lookupGovernance:async()=>null,fetchImpl}),posts:()=>posts};
+}
+test('verification persistence handles bigint ID and exact idempotent replay without overwriting',async()=>{
+ const {verification,posts}=verificationFixture();
+ assert.equal((await verification.getApprovedMapping(ID)).catalogue_course_id,verifiedRecord.catalogue_course_id);
+ const first=await verification.recordVerifiedCompletion(verifiedRecord),again=await verification.recordVerifiedCompletion(verifiedRecord);
+ assert.deepEqual(first,again);assert.equal(first.certificate_job,'pending');assert.equal(posts(),2);
+ assert.equal((await verification.getAssignmentVerification(ID)).attempt_id,ID);
+ await assert.rejects(verification.recordVerifiedCompletion({...verifiedRecord,provider_record_id:'different'}),e=>e.code==='verified_completion_conflict');
+ await assert.rejects(verification.recordVerifiedCompletion({...verifiedRecord,catalogue_course_id:9007199254740992}),e=>e.code==='invalid_catalogue_reference');
+});

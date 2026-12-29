@@ -15,14 +15,14 @@ const profile = {account_status:'active',login_enabled:true,role:'learner'};
 function auth({user=USER,profileRow=profile,assignmentRow=assignment,portal=null}={}) {
   return {getUser:async()=>user?{id:user}:null,getProfile:async()=>profileRow,getPortalAccess:async()=>portal,getAssignment:async()=>assignmentRow};
 }
-function setup() {
+function setup(verification) {
   let record=null, pub=publication, time=1000;
   const store={load:async()=>structuredClone(record),compareAndSwap:async(id,rev,next)=>{
     assert.equal(id,ASSIGNMENT);
     if((record?.revision??null)!==rev)return false;
     record=structuredClone(next);return true;
   }};
-  const runtime=learnerRuntime({store,publications:{getActive:async()=>pub},now:()=>time});
+  const runtime=learnerRuntime({store,verification,publications:{getActive:async()=>pub},now:()=>time});
   const launch=(opts={})=>runtime.launch({auth:auth(),assignmentId:ASSIGNMENT,...opts});
   const send=(token,message,opts={})=>runtime.commit({auth:auth(),assignmentId:ASSIGNMENT,token,message,...opts});
   return {launch,send,store,status:(opts={})=>runtime.status({auth:auth(),assignmentId:ASSIGNMENT,...opts}),setPub:p=>{pub=p;},expire:()=>{time+=4*60*60*1000;}};
@@ -143,4 +143,15 @@ test('device switch carries forward only acknowledged time, even if no LMSFinish
  await send(c.session_token,{type:'initialize',seq:1});
  const done=await send(c.session_token,{type:'finish',seq:2,values:[['cmi.core.lesson_status','passed'],['cmi.core.session_time','00:02:00']]});
  assert.equal(done.attempt.total_time,'0000:07:00.00');
+});
+
+test('learner status shows separately verified result only when identity matches',async()=>{
+ let verified=null;
+ const {launch,send,status}=setup({getAssignmentVerification:async()=>verified});
+ const s=await launch();await send(s.session_token,{type:'initialize',seq:1});
+ const done=await send(s.session_token,{type:'finish',seq:2,values:[['cmi.core.lesson_status','passed'],['cmi.core.score.raw','85']]});
+ assert.equal((await status()).attempt.verified,false);
+ verified={attempt_id:done.attempt.attempt_id,assignment_id:ASSIGNMENT,learner_id:USER,online_course_id:COURSE,verified_score:85,verified_completed_at:'2026-01-01T00:00:00Z',certificate_job:'issued'};
+ const r=await status();assert.equal(r.attempt.verified,true);assert.equal(r.attempt.certificate_status,'issued');
+ verified={...verified,learner_id:OTHER};await rejects(status(),'invalid_verification_response');
 });

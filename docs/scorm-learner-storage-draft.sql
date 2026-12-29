@@ -164,12 +164,29 @@ grant select on public.rrta_scorm_certificate_mappings to service_role;
 grant select, insert on public.rrta_scorm_verified_completions to service_role;
 grant select, insert on public.rrta_scorm_certificate_jobs to service_role;
 
--- Recheck every matching identity/configuration within the insertion transaction.
--- Publication/mapping change serialization is still required before release. A uniquely keyed job cannot be duplicated by concurrent workers.
+-- Serialize infrequent publication and mapping edits with verification.
+-- Statement-level lock is acquired before any rows are modified. All writers
+-- must keep these triggers enabled. No additional write grants are needed.
+create function public.rrta_scorm_lock_config() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+ perform pg_catalog.pg_advisory_xact_lock(728091437561032::bigint);
+ return null;
+end;
+$$;
+revoke all on function public.rrta_scorm_lock_config() from public, anon, authenticated;
+create trigger rrta_scorm_lock_publication before insert or update or delete or truncate
+on public.rrta_scorm_publications for each statement execute function public.rrta_scorm_lock_config();
+create trigger rrta_scorm_lock_mapping before insert or update or delete or truncate
+on public.rrta_scorm_certificate_mappings for each statement execute function public.rrta_scorm_lock_config();
+
+-- Recheck matching identity/configuration within the insertion transaction.
+-- A uniquely keyed job cannot be duplicated by concurrent workers.
 -- Evidence authentication itself is the separately reviewed provider adapter.
 create function public.rrta_scorm_queue_verified_certificate() returns trigger
 language plpgsql security invoker set search_path = '' as $$
 begin
+ perform pg_catalog.pg_advisory_xact_lock(728091437561032::bigint);
  perform 1 from public.rrta_scorm_attempt_results a
  join public.rrta_scorm_publications p on p.id=a.publication_id
  join public.rrta_scorm_certificate_mappings m on m.publication_id=p.id
@@ -189,7 +206,7 @@ begin
  and m.template_version=new.template_version
  and x.learner_id=a.learner_id and x.course_id=a.course_id
  and o.is_active and not o.is_test and c.active
-;
+ for share of x,o,c;
  if not found then raise exception 'Verified SCORM completion association mismatch'; end if;
  insert into public.rrta_scorm_certificate_jobs(attempt_id,assignment_id)
  values(new.attempt_id,new.assignment_id);
@@ -206,5 +223,17 @@ alter table public.rrta_scorm_runtime_states enable row level security;
 revoke all on public.rrta_scorm_publications, public.rrta_scorm_runtime_states from public, anon, authenticated, service_role;
 grant select on public.rrta_scorm_publications to service_role;
 grant select, insert, update on public.rrta_scorm_runtime_states to service_role;
+-- Restricted read models preserve bigint precision without granting users
+-- access to supplier evidence or runtime state. PostgreSQL 15+ required.
+create view public.rrta_scorm_mapping_read with (security_invoker=true) as
+select publication_id,online_course_id,catalogue_course_id::text as catalogue_course_id,approved,template_version
+from public.rrta_scorm_certificate_mappings;
+create view public.rrta_scorm_verified_read with (security_invoker=true) as
+select v.attempt_id,v.assignment_id,v.learner_id,v.online_course_id,v.publication_id,
+ v.catalogue_course_id::text as catalogue_course_id,v.supplier_id,v.provider_record_id,
+ v.evidence_sha256,v.verified_score,v.verified_completed_at,v.template_version,j.status as certificate_job
+from public.rrta_scorm_verified_completions v join public.rrta_scorm_certificate_jobs j using(attempt_id);
+revoke all on public.rrta_scorm_mapping_read,public.rrta_scorm_verified_read from public,anon,authenticated,service_role;
+grant select on public.rrta_scorm_mapping_read,public.rrta_scorm_verified_read to service_role;
 commit;
 
