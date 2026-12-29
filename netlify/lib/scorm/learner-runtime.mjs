@@ -1,0 +1,161 @@
+// Shared SCORM 1.2 learner runtime, staged only. No admin pilot tables or official
+// course records are written here. Production adapters must implement atomic CAS.
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { validateSnapshot, finaliseAttempt } from './runtime12.mjs';
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SHA = /^[a-f0-9]{64}$/;
+const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+const ttl = 3 * 60 * 60 * 1000;
+const hash = value => createHash('sha256').update(value).digest('hex');
+const randomToken = () => randomBytes(32).toString('base64url');
+export class LearnerError extends Error {
+  constructor(status, code) { super(code); this.status = status; this.code = code; }
+}
+const deny = (status, code) => { throw new LearnerError(status, code); };
+
+export async function authorizeAssignment({ auth, assignmentId }) {
+  if (!UUID.test(assignmentId || '')) deny(400, 'invalid_assignment');
+  const user = await auth.getUser();
+  if (!UUID.test(user?.id || '')) deny(401, 'sign_in_required');
+  const [profile, portal] = await Promise.all([auth.getProfile(user.id), auth.getPortalAccess(user.id)]);
+  if (!profile || profile.account_status !== 'active' || profile.login_enabled === false ||
+      profile.must_change_password === true ||
+      String(profile.organisational_access_role || '').toLowerCase() === 'external' ||
+      String(profile.portal_access_role || '').toLowerCase() === 'external' ||
+      !(portal?.learner_portal === true || profile.permission_level === 'super_user' || String(profile.role || '').toLowerCase() === 'learner')) {
+    deny(403, 'learner_access_required');
+  }
+  // Check ownership even when database RLS already scopes these rows.
+  const assignment = await auth.getAssignment(assignmentId, user.id);
+  if (!assignment || assignment.id !== assignmentId || assignment.learner_id !== user.id) deny(404, 'assignment_not_found');
+  const course = assignment.online_courses;
+  if (!UUID.test(course?.id || '') || assignment.course_id !== course.id || course.is_active !== true ||
+      course.is_test === true || course.scorm_version !== '1.2') deny(409, 'course_unavailable');
+  return { userId: user.id, assignmentId, courseId: course.id };
+}
+
+export function requirePublication(p, courseId) {
+  if (!p || p.course_id !== courseId || !UUID.test(p.id || '') || !UUID.test(p.package_id || '') ||
+      !SHA.test(p.sha256 || '') || p.enabled !== true || p.archived === true ||
+      p.licence_confirmed !== true || p.data_sharing_reviewed !== true ||
+      p.desktop_playback_verified !== true || p.android_playback_verified !== true ||
+      p.reporting_verified !== true || p.supplier_approved !== true) deny(423, 'publication_not_approved');
+  // Mastery score is defined by the immutable published version, not the client.
+  if (p.mastery_score != null && p.mastery_score !== '' &&
+      (typeof p.mastery_score !== 'number' || !Number.isFinite(p.mastery_score) || p.mastery_score < 0 || p.mastery_score > 100)) {
+    deny(423, 'publication_invalid');
+  }
+  return p;
+}
+
+const pinMatches = (record, subject, p) =>
+  record.userId === subject.userId && record.assignmentId === subject.assignmentId &&
+  record.courseId === subject.courseId && record.publicationId === p.id && record.sha256 === p.sha256;
+const summary = record => ({
+  attempt_id: record.attemptId,
+  reported_status: record.reportedStatus,
+  reported_score: record.reportedScore,
+  bookmark: record.bookmark,
+  suspended: record.exitMode === 'suspend',
+  closed: record.closed,
+  total_time: record.totalTime,
+  verified: false,
+  certificate_eligible: false
+});
+
+// CAS contract: load(assignmentId) => null or server record with integer revision.
+// compareAndSwap(assignmentId, expectedRevision, next) => boolean; null revision means
+// insert only if absent; update must compare revision atomically. The adapter must
+// protect these records from direct learner writes and preserve audit history.
+export function learnerRuntime({ store, publications, now = () => Date.now() }) {
+  async function context(auth, assignmentId) {
+    const subject = await authorizeAssignment({ auth, assignmentId });
+    const publication = requirePublication(await publications.getActive(subject.courseId), subject.courseId);
+    return { subject, publication };
+  }
+  async function launch({ auth, assignmentId }) {
+    const { subject, publication: p } = await context(auth, assignmentId);
+    for (let tries = 0; tries < 3; tries++) {
+      const existing = await store.load(assignmentId);
+      if (existing && !pinMatches(existing, subject, p)) deny(409, 'attempt_version_mismatch');
+      if (existing?.closed) deny(409, 'attempt_already_finished');
+      const token = randomToken(), nonce = randomToken();
+      const base = existing || {
+        ...subject, publicationId: p.id, sha256: p.sha256, attemptId: randomUUID(),
+        externalLearnerId: 'RRTA-' + randomBytes(16).toString('hex'),
+        values: [], reportedStatus: 'not attempted', reportedScore: '', bookmark: '',
+        exitMode: '', totalTime: '0000:00:00.00', closed: false, sessionCount: 0
+      };
+      const persisted = {
+        ...base, revision: (existing?.revision || 0) + 1, sessionCount: base.sessionCount + 1,
+        session: { tokenHash: hash(token), nonce, expiresAt: now() + ttl, lastSeq: 0, lastDigest: null, initialized: false, ended: false }
+      };
+      if (await store.compareAndSwap(assignmentId, existing?.revision ?? null, persisted)) {
+        return {
+          session_token: token, nonce, expires_at: persisted.session.expiresAt,
+          publication_id: p.id, content_sha256: p.sha256,
+          attempt: summary(persisted),
+          initial: {
+            student_id: persisted.externalLearnerId, student_name: 'RRTA Learner',
+            credit: 'credit', lesson_mode: 'normal',
+            entry: existing ? 'resume' : 'ab-initio', total_time: persisted.totalTime,
+            mastery_score: p.mastery_score == null ? '' : String(p.mastery_score),
+            values: persisted.values.filter(([key]) => key !== 'cmi.core.session_time' && key !== 'cmi.core.exit')
+          }
+        };
+      }
+    }
+    deny(409, 'concurrent_launch');
+  }
+
+  async function commit({ auth, assignmentId, token, message }) {
+    if (!TOKEN.test(token || '') || !message || typeof message !== 'object' ||
+        !['initialize','commit','finish'].includes(message.type) ||
+        !Number.isSafeInteger(message.seq) || message.seq < 1 || message.seq > 1000000) deny(400, 'invalid_message');
+    if (Object.keys(message).some(k => !['type','seq','values','reason'].includes(k))) deny(400, 'invalid_message');
+    if (message.reason !== undefined && (message.type !== 'commit' || !['pagehide','hidden'].includes(message.reason))) deny(400, 'invalid_message');
+    if (message.type === 'initialize' && message.values !== undefined) deny(400, 'invalid_message');
+    if (message.type !== 'initialize' && (!Array.isArray(message.values) || message.values.length > 4000)) deny(422, 'invalid_cmi');
+    const serialized = JSON.stringify(message);
+    if (Buffer.byteLength(serialized) > 512 * 1024) deny(413, 'message_too_large');
+    const digest = hash(serialized);
+    const { subject, publication: p } = await context(auth, assignmentId);
+    for (let tries = 0; tries < 3; tries++) {
+      const old = await store.load(assignmentId);
+      if (!old || !pinMatches(old, subject, p) || old.session?.tokenHash !== hash(token)) deny(404, 'session_not_found');
+      const s = old.session;
+      if (s.expiresAt <= now()) deny(410, 'session_expired');
+      // A lost response can be retried with the identical last message, even after finish.
+      if (message.seq === s.lastSeq && digest === s.lastDigest) return { ok: true, duplicate: true, attempt: summary(old) };
+      if (s.ended || old.closed || message.seq !== s.lastSeq + 1) deny(409, 'session_sequence_conflict');
+      if (message.type === 'initialize' ? s.initialized : !s.initialized) deny(409, 'runtime_not_ready');
+
+      const next = { ...old, revision: old.revision + 1, session: { ...s, lastSeq: message.seq, lastDigest: digest, initialized: true } };
+      if (message.type !== 'initialize') {
+        const checked = validateSnapshot(message.values);
+        if (!checked.ok) deny(422, 'invalid_cmi');
+        const get = checked.get;
+        next.values = checked.values; next.reportedStatus = get('cmi.core.lesson_status');
+        next.reportedScore = get('cmi.core.score.raw'); next.bookmark = get('cmi.core.lesson_location');
+        next.exitMode = get('cmi.core.exit');
+        if (message.type === 'finish') {
+          // Do not upgrade a suspend event to completed/passed.
+          if (next.exitMode !== 'suspend') {
+            const final = finaliseAttempt({ get, totalTime: old.totalTime, masteryScore: p.mastery_score ?? '', credit: 'credit' });
+            next.reportedStatus = final.lesson_status; next.totalTime = final.total_time; next.closed = true;
+          } else {
+            const final = finaliseAttempt({ get, totalTime: old.totalTime, masteryScore: '', credit: 'no-credit' });
+            next.totalTime = final.total_time;
+          }
+          next.session.ended = true;
+          // Session time and exit belong to this session; do not replay them on a new one.
+          next.values = next.values.filter(([key]) => key !== 'cmi.core.session_time' && key !== 'cmi.core.exit');
+        }
+      }
+      if (await store.compareAndSwap(assignmentId, old.revision, next)) return { ok: true, attempt: summary(next) };
+    }
+    deny(409, 'concurrent_commit');
+  }
+  return { launch, commit };
+}
