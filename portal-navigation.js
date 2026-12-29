@@ -187,5 +187,5 @@ const link=(l,i,h)=>`<a class="portal-nav-link${active(h)?' active':''}" href="$
   if(navRoot)new MutationObserver(syncNavigation).observe(navRoot,{childList:true,subtree:true});
   document.documentElement.classList.remove('rrta-nav-pending');document.documentElement.classList.add('rrta-nav-ready');return true}
   function start(){if(boot())return;let tries=0;const t=setInterval(()=>{tries++;if(boot()||tries>40)clearInterval(t)},100)}
-  if(window.RRTAPlatformNavigation)start();else{const s=document.createElement('script');s.src='platform-navigation.js?v=20261229-announcements';s.onload=start;document.head.appendChild(s)}
+  if(window.RRTAPlatformNavigation)start();else{const s=document.createElement('script');s.src='platform-navigation.js?v=20261229-search';s.onload=start;document.head.appendChild(s)}
 })();

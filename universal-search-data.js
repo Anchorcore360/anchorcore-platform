@@ -1,0 +1,11 @@
+(function(root,factory){if(typeof module==='object'&&module.exports)module.exports=factory();else root.RRTASearch=factory();})(typeof window!=='undefined'?window:globalThis,function(){
+ const groups=['People','Qualifications & certificates','Training needs','Online learning','Job roles','Functions'];
+ const normalise=v=>String(v??'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\bsa[\s-]*(\d{3}[a-z]?)\b/g,'sa$1').replace(/[^a-z0-9]+/g,' ').trim();
+ const aliases=[['nrswa','street works','streetworks','swqr'],['first aid','efaw','faw'],['smart awards','smartawards'],['city fibre','cityfibre'],['quick line','quickline'],['asbestos','sa007'],['abrasive wheels','sa004'],['manual handling','sa005']];
+ function expanded(v){let n=normalise(v);for(const group of aliases){if(group.some(a=>(' '+n+' ').includes(' '+a+' ')))n+=' '+group.join(' ');}return n;}
+ function rank(records,query,category='All',limit=30){const q=normalise(query);if(!q)return [];const terms=q.split(' ');const seen=new Set();return records.filter(r=>r&&r.id&&r.title&&(category==='All'||r.category===category)).map(r=>{const title=normalise(r.title),hay=expanded([r.title,r.detail,r.keywords].join(' '));if(!terms.every(t=>hay.includes(t)))return null;return {r,score:(title===q?100:title.startsWith(q)?50:title.includes(q)?25:0)+terms.reduce((n,t)=>n+(title.includes(t)?4:1),0)};}).filter(Boolean).sort((a,b)=>b.score-a.score||String(a.r.title).localeCompare(String(b.r.title))).filter(x=>{if(seen.has(x.r.id))return false;seen.add(x.r.id);return true;}).slice(0,limit).map(x=>x.r);}
+ function recent(previous,query){const q=String(query||'').trim().slice(0,100);return q?[q,...(Array.isArray(previous)?previous:[]).filter(x=>typeof x==='string'&&normalise(x)!==normalise(q))].slice(0,6):[];}
+ function toggleFavourite(previous,id){const items=Array.isArray(previous)?previous.filter(x=>typeof x==='string'):[];return items.includes(id)?items.filter(x=>x!==id):[id,...items].slice(0,8);}
+ const categoryCounts=items=>Object.fromEntries(groups.map(k=>[k,items.filter(r=>r.category===k).length]));
+ return {groups,normalise,expanded,rank,recent,toggleFavourite,categoryCounts};
+});
