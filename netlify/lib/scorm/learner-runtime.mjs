@@ -1,7 +1,7 @@
 // Shared SCORM 1.2 learner runtime, staged only. No admin pilot tables or official
 // course records are written here. Production adapters must implement atomic CAS.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { validateSnapshot, finaliseAttempt } from './runtime12.mjs';
+import { validateSnapshot, finaliseAttempt, addTimespan } from './runtime12.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA = /^[a-f0-9]{64}$/;
@@ -46,14 +46,19 @@ export function requirePublication(p, courseId) {
       (typeof p.mastery_score !== 'number' || !Number.isFinite(p.mastery_score) || p.mastery_score < 0 || p.mastery_score > 100)) {
     deny(423, 'publication_invalid');
   }
+  if (p.max_attempts != null && (!Number.isSafeInteger(p.max_attempts) || p.max_attempts < 1 || p.max_attempts > 100)) deny(423, 'publication_invalid');
   return p;
 }
 
 const pinMatches = (record, subject, p) =>
   record.userId === subject.userId && record.assignmentId === subject.assignmentId &&
   record.courseId === subject.courseId && record.publicationId === p.id && record.sha256 === p.sha256;
-const summary = record => ({
+const attemptNumber = record => record.attemptNumber || 1;
+const canRetry = (record, publication) => record.closed === true && ['failed','incomplete'].includes(record.reportedStatus) && attemptNumber(record) < (publication.max_attempts ?? 1);
+const summary = (record, publication) => ({
   attempt_id: record.attemptId,
+  attempt_number: attemptNumber(record),
+  can_retry: canRetry(record, publication),
   reported_status: record.reportedStatus,
   reported_score: record.reportedScore,
   bookmark: record.bookmark,
@@ -74,23 +79,36 @@ export function learnerRuntime({ store, publications, now = () => Date.now() }) 
     const publication = requirePublication(await publications.getActive(subject.courseId), subject.courseId);
     return { subject, publication };
   }
-  async function launch({ auth, assignmentId }) {
+  async function launch({ auth, assignmentId, mode = 'resume', previousAttemptId }) {
+    if (!['resume','retry'].includes(mode) || (mode === 'retry' && !UUID.test(previousAttemptId || ''))) deny(400, 'invalid_launch_mode');
     const { subject, publication: p } = await context(auth, assignmentId);
     for (let tries = 0; tries < 3; tries++) {
       const existing = await store.load(assignmentId);
       if (existing && !pinMatches(existing, subject, p)) deny(409, 'attempt_version_mismatch');
-      if (existing?.closed) deny(409, 'attempt_already_finished');
+      const retry = mode === 'retry';
+      if (retry && (!existing || existing.attemptId !== previousAttemptId || !canRetry(existing,p))) deny(409,'retry_not_available');
+      if (!retry && existing?.closed) deny(409, 'attempt_already_finished');
       const token = randomToken(), contentToken = randomToken(), nonce = randomToken();
-      const base = existing || {
+      const base = existing && !retry ? { ...existing } : {
         ...subject, publicationId: p.id, sha256: p.sha256, attemptId: randomUUID(),
-        externalLearnerId: 'RRTA-' + randomBytes(16).toString('hex'),
+        externalLearnerId: existing?.externalLearnerId || 'RRTA-' + randomBytes(16).toString('hex'),
+        attemptNumber: retry ? attemptNumber(existing) + 1 : 1,
+        startedAt: new Date(now()).toISOString(),
+        finishedAt: null,
         values: [], reportedStatus: 'not attempted', reportedScore: '', bookmark: '',
         exitMode: '', totalTime: '0000:00:00.00', closed: false, sessionCount: 0
       };
+      // A device switch or expired session can leave the latest acknowledged
+      // session time in the snapshot without LMSFinish. Carry it forward once.
+      if (existing && !retry && !existing.session?.ended) {
+        const acknowledged = existing.values.find(([key]) => key === 'cmi.core.session_time')?.[1] || '';
+        base.totalTime = addTimespan(existing.totalTime, acknowledged);
+        base.values = existing.values.filter(([key]) => key !== 'cmi.core.session_time' && key !== 'cmi.core.exit');
+      }
       const initial = {
         student_id: base.externalLearnerId, student_name: 'RRTA Learner',
         credit: 'credit', lesson_mode: 'normal',
-        entry: existing ? 'resume' : 'ab-initio', total_time: base.totalTime,
+        entry: existing && !retry ? 'resume' : 'ab-initio', total_time: base.totalTime,
         mastery_score: p.mastery_score == null ? '' : String(p.mastery_score),
         values: base.values.filter(([key]) => key !== 'cmi.core.session_time' && key !== 'cmi.core.exit')
       };
@@ -102,7 +120,7 @@ export function learnerRuntime({ store, publications, now = () => Date.now() }) 
         return {
           session_token: token, content_token: contentToken, nonce, expires_at: persisted.session.expiresAt,
           publication_id: p.id, content_sha256: p.sha256,
-          attempt: summary(persisted), initial
+          attempt: summary(persisted,p), initial
         };
       }
     }
@@ -127,7 +145,7 @@ export function learnerRuntime({ store, publications, now = () => Date.now() }) 
       const s = old.session;
       if (s.expiresAt <= now()) deny(410, 'session_expired');
       // A lost response can be retried with the identical last message, even after finish.
-      if (message.seq === s.lastSeq && digest === s.lastDigest) return { ok: true, duplicate: true, attempt: summary(old) };
+      if (message.seq === s.lastSeq && digest === s.lastDigest) return { ok: true, duplicate: true, attempt: summary(old,p) };
       if (s.ended || old.closed || message.seq !== s.lastSeq + 1) deny(409, 'session_sequence_conflict');
       if (message.type === 'initialize' ? s.initialized : !s.initialized) deny(409, 'runtime_not_ready');
 
@@ -143,7 +161,7 @@ export function learnerRuntime({ store, publications, now = () => Date.now() }) 
           // Do not upgrade a suspend event to completed/passed.
           if (next.exitMode !== 'suspend') {
             const final = finaliseAttempt({ get, totalTime: old.totalTime, masteryScore: p.mastery_score ?? '', credit: 'credit' });
-            next.reportedStatus = final.lesson_status; next.totalTime = final.total_time; next.closed = true;
+            next.reportedStatus = final.lesson_status; next.totalTime = final.total_time; next.closed = true; next.finishedAt = new Date(now()).toISOString();
           } else {
             const final = finaliseAttempt({ get, totalTime: old.totalTime, masteryScore: '', credit: 'no-credit' });
             next.totalTime = final.total_time;
@@ -153,7 +171,7 @@ export function learnerRuntime({ store, publications, now = () => Date.now() }) 
           next.values = next.values.filter(([key]) => key !== 'cmi.core.session_time' && key !== 'cmi.core.exit');
         }
       }
-      if (await store.compareAndSwap(assignmentId, old.revision, next)) return { ok: true, attempt: summary(next) };
+      if (await store.compareAndSwap(assignmentId, old.revision, next)) return { ok: true, attempt: summary(next,p) };
     }
     deny(409, 'concurrent_commit');
   }
@@ -161,7 +179,7 @@ export function learnerRuntime({ store, publications, now = () => Date.now() }) 
     const {subject,publication:p}=await context(auth,assignmentId);
     const old=await store.load(assignmentId);
     if(old&&!pinMatches(old,subject,p))deny(409,'attempt_version_mismatch');
-    return {available:true,attempt:old?summary(old):null};
+    return {available:true,attempt:old?summary(old,p):null};
   }
   return { launch, commit, status };
 }

@@ -8,7 +8,7 @@ const ASSIGNMENT = '20000000-0000-4000-8000-000000000001';
 const COURSE = '30000000-0000-4000-8000-000000000001';
 const PUB = '40000000-0000-4000-8000-000000000001';
 const PACKAGE = '50000000-0000-4000-8000-000000000001';
-const publication = {id:PUB,course_id:COURSE,package_id:PACKAGE,sha256:'a'.repeat(64),enabled:true,licence_confirmed:true,data_sharing_reviewed:true,desktop_playback_verified:true,android_playback_verified:true,reporting_verified:true,supplier_approved:true,mastery_score:80};
+const publication = {id:PUB,course_id:COURSE,package_id:PACKAGE,sha256:'a'.repeat(64),enabled:true,licence_confirmed:true,data_sharing_reviewed:true,desktop_playback_verified:true,android_playback_verified:true,reporting_verified:true,supplier_approved:true,mastery_score:80,max_attempts:3};
 const course = {id:COURSE,is_active:true,is_test:false,scorm_version:'1.2'};
 const assignment = {id:ASSIGNMENT,learner_id:USER,course_id:COURSE,online_courses:course};
 const profile = {account_status:'active',login_enabled:true,role:'learner'};
@@ -25,7 +25,7 @@ function setup() {
   const runtime=learnerRuntime({store,publications:{getActive:async()=>pub},now:()=>time});
   const launch=(opts={})=>runtime.launch({auth:auth(),assignmentId:ASSIGNMENT,...opts});
   const send=(token,message,opts={})=>runtime.commit({auth:auth(),assignmentId:ASSIGNMENT,token,message,...opts});
-  return {launch,send,store,setPub:p=>{pub=p;},expire:()=>{time+=4*60*60*1000;}};
+  return {launch,send,store,status:(opts={})=>runtime.status({auth:auth(),assignmentId:ASSIGNMENT,...opts}),setPub:p=>{pub=p;},expire:()=>{time+=4*60*60*1000;}};
 }
 const rejects=(promise,code)=>assert.rejects(promise,e=>e.code===code);
 test('authorises active learner and assigned course',async()=>assert.deepEqual(await authorizeAssignment({auth:auth(),assignmentId:ASSIGNMENT}), {userId:USER,assignmentId:ASSIGNMENT,courseId:COURSE}));
@@ -102,4 +102,45 @@ test('content capability is distinct from commit token and only hashes are persi
  assert.notEqual(saved.session.tokenHash,s.session_token);
  assert.equal(JSON.stringify(saved).includes(s.content_token),false);
  assert.equal(JSON.stringify(saved).includes(s.session_token),false);
+});
+test('explicit retry after a failed result starts fresh, preserves learner pseudonym and invalidates old session',async()=>{
+ const {launch,send,status,store}=setup(),a=await launch();
+ await send(a.session_token,{type:'initialize',seq:1});
+ const result=await send(a.session_token,{type:'finish',seq:2,values:[['cmi.core.lesson_status','failed'],['cmi.core.score.raw','50'],['cmi.core.lesson_location','last']]});
+ assert.equal(result.attempt.can_retry,true);assert.equal(result.attempt.attempt_number,1);
+ await rejects(launch(),'attempt_already_finished');
+ const b=await launch({mode:'retry',previousAttemptId:a.attempt.attempt_id});
+ assert.equal(b.attempt.attempt_number,2);assert.notEqual(b.attempt.attempt_id,a.attempt.attempt_id);
+ assert.equal(b.initial.student_id,a.initial.student_id);assert.equal(b.initial.entry,'ab-initio');assert.deepEqual(b.initial.values,[]);
+ assert.equal(b.attempt.reported_status,'not attempted');assert.equal((await status()).attempt.attempt_number,2);
+ await rejects(send(a.session_token,{type:'initialize',seq:1}),'session_not_found');
+ assert.equal((await store.load(ASSIGNMENT)).sessionCount,1);
+});
+test('retry permission is version-pinned, respects the configured cap and cannot overwrite a passing result',async()=>{
+ const {launch,send,setPub}=setup();setPub({...publication,max_attempts:2});
+ const a=await launch();await send(a.session_token,{type:'initialize',seq:1});
+ await send(a.session_token,{type:'finish',seq:2,values:[['cmi.core.lesson_status','failed']]});
+ const b=await launch({mode:'retry',previousAttemptId:a.attempt.attempt_id});
+ await send(b.session_token,{type:'initialize',seq:1});
+ const r=await send(b.session_token,{type:'finish',seq:2,values:[['cmi.core.lesson_status','failed']]});
+ assert.equal(r.attempt.can_retry,false);await rejects(launch({mode:'retry',previousAttemptId:b.attempt.attempt_id}),'retry_not_available');
+ const c=setup(),p=await c.launch();await c.send(p.session_token,{type:'initialize',seq:1});
+ await c.send(p.session_token,{type:'finish',seq:2,values:[['cmi.core.lesson_status','passed'],['cmi.core.score.raw','90']]});
+ await rejects(c.launch({mode:'retry',previousAttemptId:p.attempt.attempt_id}),'retry_not_available');
+});
+test('simultaneous explicit retries cannot displace the winning retry',async()=>{
+ const {launch,send}=setup(),a=await launch();await send(a.session_token,{type:'initialize',seq:1});
+ await send(a.session_token,{type:'finish',seq:2,values:[['cmi.core.lesson_status','failed']]});
+ const options={mode:'retry',previousAttemptId:a.attempt.attempt_id};
+ const results=await Promise.allSettled([launch(options),launch(options)]);
+ assert.equal(results.filter(x=>x.status==='fulfilled').length,1);
+});
+test('device switch carries forward only acknowledged time, even if no LMSFinish',async()=>{
+ const {launch,send}=setup(),a=await launch();await send(a.session_token,{type:'initialize',seq:1});
+ await send(a.session_token,{type:'commit',seq:2,values:[['cmi.core.session_time','00:05:00'],['cmi.core.lesson_location','page2']]});
+ const b=await launch(),c=await launch();
+ assert.equal(b.attempt.total_time,'0000:05:00.00');assert.equal(c.attempt.total_time,'0000:05:00.00');
+ await send(c.session_token,{type:'initialize',seq:1});
+ const done=await send(c.session_token,{type:'finish',seq:2,values:[['cmi.core.lesson_status','passed'],['cmi.core.session_time','00:02:00']]});
+ assert.equal(done.attempt.total_time,'0000:07:00.00');
 });

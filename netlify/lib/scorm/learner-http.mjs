@@ -33,7 +33,7 @@ export function learnerHandler({enabled=false,appOrigin,sandboxOrigin,runtime,co
    const common={auth,assignmentId:input.assignment_id};
    const type=url.pathname.slice(API.length);
    if(type==='status')return json(200,await runtime.status(common));
-   if(type==='launch')return json(200,await content.describe(await runtime.launch(common)));
+   if(type==='launch')return json(200,await content.describe(await runtime.launch({...common,mode:input.mode,previousAttemptId:input.previous_attempt_id})));
    return json(200,await runtime.commit({...common,token:input.session_token,message:input.message}));
   }catch(e){return json(e instanceof LearnerError?e.status:503,{error:e instanceof LearnerError?e.code:'learner_service_unavailable'});}
  };

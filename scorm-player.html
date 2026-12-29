@@ -41,7 +41,21 @@
  $('full').onclick=()=>{frame.requestFullscreen?.().catch(()=>{});};
  try{
   if(!uuid.test(assignment||''))throw Error('Open an assigned course from My Learning.');
-  session=await api('launch');
+  const availability=await api('status');
+  if(!availability.available)throw Error('Secure course playback is not available yet.');
+  const previous=availability.attempt;
+  let options={};
+  if(previous?.closed){
+   if(previous.can_retry){
+    if(!confirm('Your previous attempt has been recorded. Start a new attempt? Your previous result will be retained.')){
+     $('status').textContent='Previous attempt recorded. Return to My Learning when ready.';return;
+    }
+    options={mode:'retry',previous_attempt_id:previous.attempt_id};
+   }else{
+    $('status').textContent=['passed','completed'].includes(previous.reported_status)?'Result recorded — awaiting verification.':'No further attempts available. Contact the Training Academy.';return;
+   }
+  }
+  session=await api('launch',options);
   const url=await RRTALearnerScorm.verifyIsolation(session,location.origin);
   queue=RRTALearnerScorm.createSaveQueue({send:message=>api('commit',{session_token:session.session_token,message}),onState:saveState});
   bridge=RRTAScormBridge.createPilotBridge({frame,nonce:session.nonce,expectedOrigin:session.expected_message_origin,

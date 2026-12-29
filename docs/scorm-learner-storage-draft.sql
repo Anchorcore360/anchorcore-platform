@@ -15,6 +15,8 @@ create table public.rrta_scorm_publications (
  android_playback_verified boolean not null default false,
  reporting_verified boolean not null default false,
  mastery_score numeric check (mastery_score between 0 and 100),
+ provider_course_reference text,
+ max_attempts integer not null default 1 check (max_attempts between 1 and 100),
  created_at timestamptz not null default now(),
  check (not enabled or (licence_confirmed and data_sharing_reviewed and desktop_playback_verified and android_playback_verified and reporting_verified))
 );
@@ -30,6 +32,175 @@ create table public.rrta_scorm_runtime_states (
  check ((state->>'revision') is not null and (state->>'revision') = revision::text),
  check ((state->'session'->>'contentHash') is not null and (state->'session'->>'contentHash') = content_hash)
 );
+-- Append-only final result metadata, not supplier-verified results. No CMI
+-- responses, tokens, names or session capabilities retained in this history.
+-- Keep independent of assignment cascade; define retention/erasure before launch.
+create table public.rrta_scorm_attempt_results (
+ attempt_id uuid primary key,
+ assignment_id uuid not null,
+ learner_id uuid not null,
+ course_id uuid not null,
+ publication_id uuid not null references public.rrta_scorm_publications(id) on delete restrict,
+ package_sha256 text not null check (package_sha256 ~ '^[a-f0-9]{64}$'),
+ attempt_number integer not null check (attempt_number between 1 and 100),
+ external_learner_id text not null,
+ reported_status text not null check (reported_status in ('passed','failed','completed','incomplete','browsed','not attempted')),
+ reported_score numeric,
+ total_time text not null,
+ started_at timestamptz not null,
+ finished_at timestamptz not null,
+ finish_digest text not null check (finish_digest ~ '^[a-f0-9]{64}$'),
+ recorded_at timestamptz not null default now(),
+ unique (assignment_id, attempt_number),
+ check (finished_at >= started_at)
+);
+alter table public.rrta_scorm_attempt_results enable row level security;
+revoke all on public.rrta_scorm_attempt_results from public, anon, authenticated, service_role;
+grant select, insert on public.rrta_scorm_attempt_results to service_role;
+
+-- Invoker security, fixed search path, no callable public RPC. Recording is in
+-- the same transaction as CAS; an insert failure rolls back the state update.
+create function public.rrta_scorm_record_final_attempt() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+declare
+ a jsonb := new.state;
+ b jsonb;
+ max_allowed integer;
+begin
+ if not exists (
+  select 1 from public.online_course_assignments x
+  where x.id = new.assignment_id and x.learner_id = (a->>'userId')::uuid and x.course_id = (a->>'courseId')::uuid
+ ) then raise exception 'SCORM assignment association mismatch'; end if;
+ select p.max_attempts into max_allowed from public.rrta_scorm_publications p
+ where p.id = (a->>'publicationId')::uuid and p.course_id = (a->>'courseId')::uuid
+ and p.sha256 = a->>'sha256' and p.enabled;
+ if max_allowed is null then raise exception 'SCORM publication is not enabled'; end if;
+ if tg_op = 'INSERT' then
+  if new.revision <> 1 or (a->>'attemptNumber')::integer is distinct from 1 or a->>'closed' is distinct from 'false' then
+   raise exception 'Invalid initial SCORM attempt';
+  end if;
+  return new;
+ end if;
+ b := old.state;
+ if new.revision <> old.revision + 1 or
+    (a->>'userId',a->>'assignmentId',a->>'courseId',a->>'publicationId',a->>'sha256',a->>'externalLearnerId')
+    is distinct from
+    (b->>'userId',b->>'assignmentId',b->>'courseId',b->>'publicationId',b->>'sha256',b->>'externalLearnerId') then
+  raise exception 'Invalid SCORM state revision or identity';
+ end if;
+ if b->>'closed' = 'true' then
+  if a->>'attemptId' is not distinct from b->>'attemptId'
+     or b->>'reportedStatus' not in ('failed','incomplete')
+     or a->>'closed' is distinct from 'false'
+     or (a->>'attemptNumber')::integer is distinct from ((b->>'attemptNumber')::integer + 1)
+     or (a->>'attemptNumber')::integer > max_allowed
+     or not exists (select 1 from public.rrta_scorm_attempt_results r where r.attempt_id = (b->>'attemptId')::uuid)
+  then raise exception 'Closed SCORM attempt cannot be changed'; end if;
+  return new;
+ end if;
+ if (a->>'attemptId',a->>'attemptNumber',a->>'startedAt') is distinct from (b->>'attemptId',b->>'attemptNumber',b->>'startedAt') then
+  raise exception 'Open SCORM attempt identity cannot change';
+ end if;
+ if a->>'closed' = 'true' then
+  insert into public.rrta_scorm_attempt_results(
+   attempt_id,assignment_id,learner_id,course_id,publication_id,package_sha256,
+   attempt_number,external_learner_id,reported_status,reported_score,total_time,started_at,finished_at,finish_digest
+  ) values (
+   (a->>'attemptId')::uuid,new.assignment_id,(a->>'userId')::uuid,(a->>'courseId')::uuid,
+   (a->>'publicationId')::uuid,a->>'sha256',(a->>'attemptNumber')::integer,a->>'externalLearnerId',
+   a->>'reportedStatus',nullif(a->>'reportedScore','')::numeric,a->>'totalTime',
+   (a->>'startedAt')::timestamptz,(a->>'finishedAt')::timestamptz,a->'session'->>'lastDigest'
+  );
+ end if;
+ return new;
+end;
+$$;
+revoke all on function public.rrta_scorm_record_final_attempt() from public, anon, authenticated;
+grant execute on function public.rrta_scorm_record_final_attempt() to service_role;
+create trigger rrta_scorm_record_final_attempt before insert or update on public.rrta_scorm_runtime_states
+for each row execute function public.rrta_scorm_record_final_attempt();
+
+-- Explicit mapping from the online UUID course to the existing bigint catalogue.
+-- Approval is a separate Academy review; this draft does not configure mappings.
+create table public.rrta_scorm_certificate_mappings (
+ publication_id uuid primary key references public.rrta_scorm_publications(id) on delete restrict,
+ online_course_id uuid not null references public.online_courses(id) on delete restrict,
+ catalogue_course_id bigint not null references public.courses(id) on delete restrict,
+ approved boolean not null default false,
+ template_version text not null,
+ approved_at timestamptz,
+ check (not approved or approved_at is not null)
+);
+create table public.rrta_scorm_verified_completions (
+ attempt_id uuid primary key references public.rrta_scorm_attempt_results(attempt_id) on delete restrict,
+ assignment_id uuid not null unique,
+ learner_id uuid not null,
+ online_course_id uuid not null,
+ publication_id uuid not null references public.rrta_scorm_certificate_mappings(publication_id) on delete restrict,
+ catalogue_course_id bigint not null,
+ supplier_id uuid not null,
+ provider_record_id text not null check (length(provider_record_id) between 1 and 250),
+ evidence_sha256 text not null check(evidence_sha256 ~ '^[a-f0-9]{64}$'),
+ verified_score numeric check (verified_score between 0 and 100),
+ verified_completed_at timestamptz not null,
+ template_version text not null,
+ recorded_at timestamptz not null default now(),
+ unique (supplier_id,provider_record_id)
+);
+-- Pending work only, not an issued certificate. No legacy records written.
+create table public.rrta_scorm_certificate_jobs (
+ attempt_id uuid primary key references public.rrta_scorm_verified_completions(attempt_id) on delete restrict,
+ assignment_id uuid not null unique,
+ status text not null default 'pending' check (status in ('pending','issued','failed')),
+ certificate_id bigint unique references public.certificates(id) on delete restrict,
+ created_at timestamptz not null default now(),
+ check ((status = 'issued') = (certificate_id is not null))
+);
+alter table public.rrta_scorm_certificate_mappings enable row level security;
+alter table public.rrta_scorm_verified_completions enable row level security;
+alter table public.rrta_scorm_certificate_jobs enable row level security;
+revoke all on public.rrta_scorm_certificate_mappings, public.rrta_scorm_verified_completions, public.rrta_scorm_certificate_jobs from public, anon, authenticated, service_role;
+grant select on public.rrta_scorm_certificate_mappings to service_role;
+grant select, insert on public.rrta_scorm_verified_completions to service_role;
+grant select, insert on public.rrta_scorm_certificate_jobs to service_role;
+
+-- Recheck every matching identity/configuration within the insertion transaction.
+-- Publication/mapping change serialization is still required before release. A uniquely keyed job cannot be duplicated by concurrent workers.
+-- Evidence authentication itself is the separately reviewed provider adapter.
+create function public.rrta_scorm_queue_verified_certificate() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+begin
+ perform 1 from public.rrta_scorm_attempt_results a
+ join public.rrta_scorm_publications p on p.id=a.publication_id
+ join public.rrta_scorm_certificate_mappings m on m.publication_id=p.id
+ join public.online_course_assignments x on x.id=a.assignment_id
+ join public.online_courses o on o.id=x.course_id
+ join public.courses c on c.id=m.catalogue_course_id
+ where a.attempt_id=new.attempt_id and a.assignment_id=new.assignment_id
+ and a.learner_id=new.learner_id and a.course_id=new.online_course_id
+ and a.reported_status in ('passed','completed')
+ and a.reported_score is not distinct from new.verified_score
+ and new.verified_completed_at between a.started_at and a.finished_at + interval '5 minutes'
+ and new.verified_completed_at <= now()
+ and p.id=new.publication_id and p.course_id=a.course_id and p.sha256=a.package_sha256
+ and p.supplier_id=new.supplier_id and p.enabled
+ and (p.mastery_score is null or new.verified_score >= p.mastery_score)
+ and m.approved and m.online_course_id=a.course_id and m.catalogue_course_id=new.catalogue_course_id
+ and m.template_version=new.template_version
+ and x.learner_id=a.learner_id and x.course_id=a.course_id
+ and o.is_active and not o.is_test and c.active
+;
+ if not found then raise exception 'Verified SCORM completion association mismatch'; end if;
+ insert into public.rrta_scorm_certificate_jobs(attempt_id,assignment_id)
+ values(new.attempt_id,new.assignment_id);
+ return new;
+end;
+$$;
+revoke all on function public.rrta_scorm_queue_verified_certificate() from public, anon, authenticated;
+grant execute on function public.rrta_scorm_queue_verified_certificate() to service_role;
+create trigger rrta_scorm_queue_verified_certificate after insert on public.rrta_scorm_verified_completions
+for each row execute function public.rrta_scorm_queue_verified_certificate();
+
 alter table public.rrta_scorm_publications enable row level security;
 alter table public.rrta_scorm_runtime_states enable row level security;
 revoke all on public.rrta_scorm_publications, public.rrta_scorm_runtime_states from public, anon, authenticated, service_role;
