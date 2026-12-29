@@ -44,8 +44,8 @@ export function resolveSandboxOrigin(envValue, appOrigin) {
 }
 
 /** Content-Security-Policy for one pilot session. Origins are pre-validated exact HTTPS origins. */
-export function buildCsp({ contentOrigin, token, appOrigin, allowed, separateOrigin, launchDocument = true }) {
-  const base = `${contentOrigin}${CONTENT_PREFIX}${token}/`;
+export function buildCsp({ contentOrigin, token, appOrigin, allowed, separateOrigin, launchDocument = true, contentPrefix = CONTENT_PREFIX, reportPrefix = REPORT_PREFIX }) {
+  const base = `${contentOrigin}${contentPrefix}${token}/`;
   const o = (allowed || []).join(' ');
   const src = (...extra) => [base, ...extra, o].filter(Boolean).join(' ');
   return [
@@ -67,7 +67,7 @@ export function buildCsp({ contentOrigin, token, appOrigin, allowed, separateOri
     // frame-ancestors: an opaque-origin parent never matches a source expression, which would
     // otherwise block the package's own nested local frames. Nested documents hold no nonce.
     ...(launchDocument ? [`frame-ancestors ${appOrigin}`] : separateOrigin ? [`frame-ancestors ${appOrigin} ${contentOrigin}`] : []),
-    `report-uri ${contentOrigin}${REPORT_PREFIX}${token}`
+    ...(reportPrefix ? [`report-uri ${contentOrigin}${reportPrefix}${token}`] : [])
   ].join('; ');
 }
 
@@ -176,7 +176,7 @@ export async function createPilotSession({ sb, store, contentStore, repo, user, 
   const launchPath = index.launch_path.split('/').map(encodeURIComponent).join('/');
   return {
     session_id: session.id, token, nonce, expires_at: expires.toISOString(),
-    launch_url: `${contentOrigin}${CONTENT_PREFIX}${token}/${launchPath}${index.launch_query ? '?' + index.launch_query : ''}`,
+    launch_url: `${contentOrigin}${contentPrefix}${token}/${launchPath}${index.launch_query ? '?' + index.launch_query : ''}`,
     content_origin: contentOrigin,
     sandbox_mode: sandboxOrigin ? 'separate-origin' : 'opaque-origin',
     // Messages from an opaque-origin document always carry origin "null".
@@ -330,3 +330,4 @@ export async function resetPilot({ repo, user, pkg }) {
   await repo.audit(user.id, 'pilot_attempt_reset', 'package', pkg, {});
   return { ok: true };
 }
+
