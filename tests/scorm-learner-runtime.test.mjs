@@ -1,0 +1,94 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { learnerRuntime, authorizeAssignment, requirePublication } from '../netlify/lib/scorm/learner-runtime.mjs';
+import { scorm12Runtime } from '../netlify/lib/scorm/runtime12.mjs';
+const USER = '10000000-0000-4000-8000-000000000001';
+const OTHER = '10000000-0000-4000-8000-000000000002';
+const ASSIGNMENT = '20000000-0000-4000-8000-000000000001';
+const COURSE = '30000000-0000-4000-8000-000000000001';
+const PUB = '40000000-0000-4000-8000-000000000001';
+const PACKAGE = '50000000-0000-4000-8000-000000000001';
+const publication = {id:PUB,course_id:COURSE,package_id:PACKAGE,sha256:'a'.repeat(64),enabled:true,licence_confirmed:true,data_sharing_reviewed:true,desktop_playback_verified:true,android_playback_verified:true,reporting_verified:true,supplier_approved:true,mastery_score:80};
+const course = {id:COURSE,is_active:true,is_test:false,scorm_version:'1.2'};
+const assignment = {id:ASSIGNMENT,learner_id:USER,course_id:COURSE,online_courses:course};
+const profile = {account_status:'active',login_enabled:true,role:'learner'};
+function auth({user=USER,profileRow=profile,assignmentRow=assignment,portal=null}={}) {
+  return {getUser:async()=>user?{id:user}:null,getProfile:async()=>profileRow,getPortalAccess:async()=>portal,getAssignment:async()=>assignmentRow};
+}
+function setup() {
+  let record=null, pub=publication, time=1000;
+  const store={load:async()=>structuredClone(record),compareAndSwap:async(id,rev,next)=>{
+    assert.equal(id,ASSIGNMENT);
+    if((record?.revision??null)!==rev)return false;
+    record=structuredClone(next);return true;
+  }};
+  const runtime=learnerRuntime({store,publications:{getActive:async()=>pub},now:()=>time});
+  const launch=(opts={})=>runtime.launch({auth:auth(),assignmentId:ASSIGNMENT,...opts});
+  const send=(token,message,opts={})=>runtime.commit({auth:auth(),assignmentId:ASSIGNMENT,token,message,...opts});
+  return {launch,send,store,setPub:p=>{pub=p;},expire:()=>{time+=4*60*60*1000;}};
+}
+const rejects=(promise,code)=>assert.rejects(promise,e=>e.code===code);
+test('authorises active learner and assigned course',async()=>assert.deepEqual(await authorizeAssignment({auth:auth(),assignmentId:ASSIGNMENT}), {userId:USER,assignmentId:ASSIGNMENT,courseId:COURSE}));
+test('denies missing user',async()=>rejects(authorizeAssignment({auth:auth({user:null}),assignmentId:ASSIGNMENT}),'sign_in_required'));
+test('denies disabled, password-change and external accounts',async()=>{for(const patch of [{login_enabled:false},{must_change_password:true},{portal_access_role:'external'},{account_status:'inactive'}])await rejects(authorizeAssignment({auth:auth({profileRow:{...profile,...patch}}),assignmentId:ASSIGNMENT}),'learner_access_required')});
+test('denies cross-user assignment even with broad RLS',async()=>rejects(authorizeAssignment({auth:auth({user:OTHER}),assignmentId:ASSIGNMENT}),'assignment_not_found'));
+test('denies inactive, test and SCORM 2004 courses',async()=>{for(const patch of [{is_active:false},{is_test:true},{scorm_version:'2004'}])await rejects(authorizeAssignment({auth:auth({assignmentRow:{...assignment,online_courses:{...course,...patch}}}),assignmentId:ASSIGNMENT}),'course_unavailable')});
+test('publication requires every approval',()=>{for(const field of ['enabled','licence_confirmed','data_sharing_reviewed','desktop_playback_verified','android_playback_verified','reporting_verified','supplier_approved'])assert.throws(()=>requirePublication({...publication,[field]:false},COURSE),e=>e.code==='publication_not_approved')});
+test('real SCORM shim initializes, saves, suspends and resumes with bookmark and suspend data',async()=>{
+  const {launch,send,store}=setup(), first=await launch(), messages=[];
+  assert.notEqual(first.initial.student_id,USER);assert.equal(first.initial.student_name,'RRTA Learner');
+  const api=scorm12Runtime(first.initial,msg=>messages.push(msg));
+  assert.equal(api.LMSInitialize(''),'true');
+  assert.equal(api.LMSSetValue('cmi.core.lesson_status','incomplete'),'true');
+  assert.equal(api.LMSSetValue('cmi.core.lesson_location','page-3'),'true');
+  assert.equal(api.LMSSetValue('cmi.suspend_data','saved-session'),'true');
+  assert.equal(api.LMSCommit(''),'true');
+  assert.equal(api.LMSSetValue('cmi.core.exit','suspend'),'true');
+  assert.equal(api.LMSSetValue('cmi.core.session_time','00:05:00'),'true');
+  assert.equal(api.LMSFinish(''),'true');
+  for(const msg of messages) await send(first.session_token,msg);
+  const next=await launch(), resumed=scorm12Runtime(next.initial,()=>{});
+  assert.equal(next.initial.student_id,first.initial.student_id);
+  assert.equal(next.initial.entry,'resume');
+  assert.equal(resumed.LMSInitialize(''),'true');
+  assert.equal(resumed.LMSGetValue('cmi.core.lesson_location'),'page-3');
+  assert.equal(resumed.LMSGetValue('cmi.suspend_data'),'saved-session');
+  assert.equal(next.attempt.total_time,'0000:05:00.00');
+  const persisted=await store.load(ASSIGNMENT);
+  assert.notEqual(persisted.session.tokenHash,next.session_token);
+});
+test('finish records reported pass, never verified completion or certificate',async()=>{
+  const {launch,send}=setup(), s=await launch();
+  await send(s.session_token,{type:'initialize',seq:1});
+  const result=await send(s.session_token,{type:'finish',seq:2,values:[['cmi.core.lesson_status','completed'],['cmi.core.score.raw','85']]});
+  assert.equal(result.attempt.reported_status,'passed');assert.equal(result.attempt.verified,false);assert.equal(result.attempt.certificate_eligible,false);
+  await rejects(launch(),'attempt_already_finished');
+});
+test('failed mastery score is reported failed',async()=>{const {launch,send}=setup(),s=await launch();await send(s.session_token,{type:'initialize',seq:1});const r=await send(s.session_token,{type:'finish',seq:2,values:[['cmi.core.lesson_status','passed'],['cmi.core.score.raw','50']]});assert.equal(r.attempt.reported_status,'failed');assert.equal(r.attempt.certificate_eligible,false)});
+test('rejects forged read-only CMI and leaves sequence available for valid retry',async()=>{
+ const {launch,send}=setup(),s=await launch();await send(s.session_token,{type:'initialize',seq:1});
+ await rejects(send(s.session_token,{type:'commit',seq:2,values:[['cmi.core.student_name','Someone Else']]}),'invalid_cmi');
+ const r=await send(s.session_token,{type:'commit',seq:2,values:[['cmi.core.lesson_location','p2']]});assert.equal(r.attempt.bookmark,'p2');
+});
+test('rejects skipped sequence and conflicting duplicate, accepts identical retry',async()=>{
+ const {launch,send}=setup(),s=await launch(),init={type:'initialize',seq:1};
+ await rejects(send(s.session_token,{type:'initialize',seq:2}),'session_sequence_conflict');
+ await send(s.session_token,init);assert.equal((await send(s.session_token,init)).duplicate,true);
+ await rejects(send(s.session_token,{type:'commit',seq:1,values:[]}),'session_sequence_conflict');
+});
+test('new launch invalidates old token',async()=>{const {launch,send}=setup();const a=await launch();await launch();await rejects(send(a.session_token,{type:'initialize',seq:1}),'session_not_found')});
+test('rejects expired token and disabled or revoked publication on subsequent commit',async()=>{
+ const {launch,send,expire,setPub}=setup(),s=await launch();
+ await rejects(send(s.session_token,{type:'initialize',seq:1},{auth:auth({profileRow:{...profile,account_status:'inactive'}})}),'learner_access_required');
+ setPub({...publication,enabled:false});await rejects(send(s.session_token,{type:'initialize',seq:1}),'publication_not_approved');
+ setPub(publication);expire();await rejects(send(s.session_token,{type:'initialize',seq:1}),'session_expired');
+});
+test('parallel launches leave only one token current; CAS prevents stale writes',async()=>{
+ const {launch,send}=setup(),sessions=await Promise.all([launch(),launch()]);
+ const settled=await Promise.allSettled(sessions.map(s=>send(s.session_token,{type:'initialize',seq:1})));
+ assert.equal(settled.filter(x=>x.status==='fulfilled').length,1);
+});
+test('accepts a visibility-change commit from existing shim',async()=>{
+ const {launch,send}=setup(),s=await launch();await send(s.session_token,{type:'initialize',seq:1});
+ const r=await send(s.session_token,{type:'commit',seq:2,reason:'hidden',values:[['cmi.core.lesson_location','x']]});assert.equal(r.attempt.bookmark,'x');
+});
