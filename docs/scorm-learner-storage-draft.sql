@@ -378,7 +378,14 @@ revoke all on function public.rrta_scorm_assign_internal_test(uuid,uuid,uuid,tex
 grant execute on function public.rrta_scorm_assign_internal_test(uuid,uuid,uuid,text,text,text) to service_role;
 -- Counts are grouped by course, calculated from actual internal assignments and
 -- retained runtime results, not browser counters or supplier certificates.
-create view public.rrta_scorm_internal_usage with (security_invoker=true) as
+-- The legacy tables deliberately deny service_role SELECT; expose only aggregated
+-- counts via a private fixed-search-path routine, never learner records.
+create function rrta_scorm_private.internal_usage()
+returns table(course_id uuid,title text,provider text,is_test boolean,assigned bigint,launched bigint,completed_reported bigint,attempts bigint,verified bigint)
+language plpgsql security definer set search_path='' as $$
+begin
+ if current_setting('role',true) is distinct from 'service_role' then raise exception 'Service role required'; end if;
+ return query
 with assigned as (
  select a.course_id,count(*) as assigned from public.online_course_assignments a group by a.course_id
 ), started as (
@@ -388,15 +395,22 @@ with assigned as (
  select r.course_id,count(distinct r.assignment_id) filter(where r.reported_status in ('passed','completed')) as completed_reported
  from public.rrta_scorm_attempt_results r group by r.course_id
 ), verified as (
- select online_course_id,count(*) as verified from public.rrta_scorm_verified_completions group by online_course_id
+ select v.online_course_id,count(*) as verified from public.rrta_scorm_verified_completions v group by v.online_course_id
 )
 select c.id as course_id,c.title,c.provider,c.is_test,coalesce(a.assigned,0) as assigned,coalesce(s.launched,0) as launched,
  coalesce(f.completed_reported,0) as completed_reported,coalesce(s.attempts,0) as attempts,coalesce(v.verified,0) as verified
 from public.online_courses c
 left join assigned a on a.course_id=c.id left join started s on s.course_id=c.id
 left join completed f on f.course_id=c.id left join verified v on v.online_course_id=c.id
-where exists(select 1 from public.rrta_scorm_publications p where p.course_id=c.id);
-revoke all on public.rrta_scorm_internal_usage from public,anon,authenticated,service_role;
-grant select on public.rrta_scorm_internal_usage to service_role;
+where exists(select 1 from public.rrta_scorm_publications p where p.course_id=c.id)
+order by c.title,c.id limit 1000;
+end; $$;
+revoke all on function rrta_scorm_private.internal_usage() from public,anon,authenticated,service_role;
+grant execute on function rrta_scorm_private.internal_usage() to service_role;
+create function public.rrta_scorm_internal_usage()
+returns table(course_id uuid,title text,provider text,is_test boolean,assigned bigint,launched bigint,completed_reported bigint,attempts bigint,verified bigint)
+language sql security invoker set search_path='' as $$ select * from rrta_scorm_private.internal_usage() $$;
+revoke all on function public.rrta_scorm_internal_usage() from public,anon,authenticated,service_role;
+grant execute on function public.rrta_scorm_internal_usage() to service_role;
 
 commit;
