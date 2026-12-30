@@ -19,7 +19,7 @@ code{font-size:12px;word-break:break-all}
 <body><header><strong>RRTA Academy · SCORM package management</strong></header>
 <main>
 <p class="row"><a href="scorm-review.html">← Staged courses</a><a href="scorm-suppliers.html">Suppliers &amp; approved origins →</a></p>
-<h1>Staged package management</h1>
+<h1>Staged package management</h1><button id="internalUsageBtn" class="secondary" type="button">Internal SCORM usage</button><div id="internalUsageOutput" aria-live="polite"></div>
 <p class="muted">Academy administrators only. Rename, archive and pilot staged SCORM packages. Nothing on this page publishes a course, assigns learners or writes results, certificates or matrix records.</p>
 <p class="row"><label><input type="checkbox" id="showArchived"> Show archived packages</label></p>
 <p id="status" role="status">Checking access…</p>
@@ -63,6 +63,13 @@ function card(p){
   var rename=el('button',{class:'secondary',text:'Rename',onclick:async function(){rename.disabled=true;try{var r=await api('POST','/api/scorm/manage/package/rename',{package:p.package,display_name:name.value});say(box,'Renamed. '+r.note)}catch(e){say(box,e.message,true)}finally{rename.disabled=false}}});
   var archive=el('button',{class:'secondary',text:p.archived?'Restore':'Archive',onclick:async function(){if(!p.archived&&!confirm('Archive this staged package? It is hidden from the active list and cannot be piloted until restored. Nothing is deleted.'))return;archive.disabled=true;try{await api('POST','/api/scorm/manage/package/archive',{package:p.package,archived:!p.archived});load()}catch(e){say(box,e.message,true);archive.disabled=false}}});
   var pilot=el('button',{text:'Open secure pilot',onclick:function(){location.href='scorm-pilot.html?package='+encodeURIComponent(p.package)}});if(p.archived||p.validation_status!=='validated')pilot.disabled=true;
+  var internalTest=el('button',{class:'secondary',text:'Assign to myself (internal test)',onclick:async function(){
+    if(!confirm('Create a private test assignment for your Academy account? This does not certify anyone or publish the course to other staff. Only existing approved supplier origins are allowed; the supplier sees a pseudonymous test learner.'))return;
+    internalTest.disabled=true;
+    try{await api('POST','/api/scorm/internal/test',{package:p.package,confirm:'ASSIGN TEST'});alert('Private test assigned. Open My Online Learning in the updated app.');}
+    catch(e){alert(e.message);}finally{internalTest.disabled=false;}
+  }});if(p.archived||p.validation_status!=='validated')internalTest.disabled=true;
+
   var sel=el('select',{'aria-label':'Supplier'},[el('option',{value:'',text:'No supplier (no remote origins allowed)'})].concat(suppliers.map(function(s){var o=el('option',{value:s.id,text:s.name+' — '+s.status});if(p.supplier&&p.supplier.id===s.id)o.selected=true;return o})));
   var link=el('button',{class:'secondary',text:'Link supplier',onclick:async function(){link.disabled=true;try{var r=await api('POST','/api/scorm/manage/package/link-supplier',{package:p.package,supplier_id:sel.value||null});say(box,r.note)}catch(e){say(box,e.message,true)}finally{link.disabled=false}}});
   var rescan=el('button',{class:'secondary',text:'Rescan dependencies',onclick:async function(){rescan.disabled=true;say(box,'Scanning the private ZIP (static analysis only; nothing is executed or fetched)…');try{await api('POST','/api/scorm/manage/package/rescan',{package:p.package});load()}catch(e){say(box,e.message,true);rescan.disabled=false}}});
@@ -70,7 +77,7 @@ function card(p){
   var dup=p.duplicates.length?el('p',{class:'muted',text:'Identical ZIP (same SHA-256 fingerprint '+p.fingerprint+'…) also staged as: '+p.duplicates.map(function(d){return d.mine?(d.display_name||d.package)+(d.archived?' (archived)':''):'a package in another administrator\'s folder'}).join('; ')+'. Archive the copies you do not need.'}):null;
   var pl=p.pilot.latest;
   var pilotInfo=el('p',{class:'muted',text:pl?'Pilot attempt '+pl.attempt_no+': '+pl.lesson_status+(pl.score_raw?' · score '+pl.score_raw:'')+' · '+(pl.closed?'finished':'open')+' · synthetic learner '+pl.synthetic_learner_id+' (pilot data only, not official)':'No pilot attempts yet.'});
-  return el('section',{class:'card'},[head,el('div',{class:'row',style:'margin-top:10px'},[name,rename,archive]),el('p',{class:'muted',text:'Package reference '+p.package+(p.original_title&&p.original_title!==p.display_name?' · manifest title: '+p.original_title:'')+(p.launch_url?' · launch: '+p.launch_url:'')}),dup,el('div',{class:'row'},[pilot,sel,link]),pilotInfo,box,
+  return el('section',{class:'card'},[head,el('div',{class:'row',style:'margin-top:10px'},[name,rename,archive]),el('p',{class:'muted',text:'Package reference '+p.package+(p.original_title&&p.original_title!==p.display_name?' · manifest title: '+p.original_title:'')+(p.launch_url?' · launch: '+p.launch_url:'')}),dup,el('div',{class:'row'},[pilot,internalTest,sel,link]),pilotInfo,box,
     el('details',{},[el('summary',{text:'Remote dependencies'}),scanTable(p.dependency_scan),el('div',{class:'row'},[rescan])]),
     el('details',{},[el('summary',{text:'Publishing approval (gated)'}),publishGate(p)]),
     el('details',{},[el('summary',{text:'Deletion'}),el('p',{class:'muted',text:'Only archived staged packages that are not referenced by any published course or assignment may ever be deleted, and only by an Academy administrator with explicit confirmation. Deletion is deferred in this release because those references cannot yet be verified safely; requests are checked and recorded but nothing is deleted.'}),del])]);
@@ -80,4 +87,19 @@ async function load(){statusEl.textContent='Loading packages…';var r=await Pro
 showArchived.onchange=render;
 (async function(){try{var u=await db.auth.getUser();if(u.error||!u.data.user)throw Error('Sign in to the Academy first.');var p=await db.rpc('can_manage_academy');if(p.error||p.data!==true)throw Error('Academy administrator access is required.');await load()}catch(e){statusEl.textContent=e.message||String(e)}})();
 })();
+
+async function internalUsage(){
+ const btn=document.getElementById('internalUsageBtn'),out=document.getElementById('internalUsageOutput');
+ btn.disabled=true;out.textContent='Loading internal SCORM course usage…';
+ try{
+   const data=await api('GET','/api/scorm/internal/usage');
+   out.replaceChildren();
+   const tab=el('table',{},[el('thead',{},[el('tr',{},['Course','Assigned','Launched','Reported complete','Attempts','Verified'].map(v=>el('th',{text:v})))])]);
+   const rows=el('tbody',{},(data.courses||[]).map(c=>el('tr',{},[c.title+(c.is_test?' (test only)':''),c.assigned,c.launched,c.completed_reported,c.attempts,c.verified].map(v=>el('td',{text:String(v??0)})))));
+   tab.appendChild(rows);out.appendChild(tab);
+   if(!rows.children.length)out.appendChild(el('p',{text:'No internal SCORM course usage yet.'}));
+ }catch(e){out.textContent=e.message;}finally{btn.disabled=false;}
+}
+document.getElementById('internalUsageBtn').onclick=internalUsage;
 </script></body></html>
+

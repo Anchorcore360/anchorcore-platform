@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>RRTA course</title><style>html,body,iframe{margin:0;width:100%;height:100%;border:0}body{font:16px Arial,sans-serif;background:#f4f6f8}p{padding:16px;color:#172332}[hidden]{display:none}</style></head><body><p id="status" role="status">Preparing your course…</p><iframe id="course" title="Online course" referrerpolicy="no-referrer" allow="fullscreen" allowfullscreen hidden></iframe>
+<script src="scorm-pilot-bridge.js"></script><script src="scorm-learner-client.js"></script><script>
+(function(){
+ 'use strict';
+ let key=null,bridge=null,queue=null,pending=new Map(),next=0;
+ const frame=document.getElementById('course'),status=document.getElementById('status');
+ const send=payload=>window.ReactNativeWebView?.postMessage(JSON.stringify({...payload,key}));
+ function call(message){const id=++next;return new Promise((resolve,reject)=>{pending.set(id,{resolve,reject});send({type:'commit',id,message});});}
+ window.rrtaNativeResult=(id,result)=>{const p=pending.get(id);if(!p)return;pending.delete(id);result?.ok?p.resolve(result):p.reject(Object.assign(Error('Save failed'),{status:result?.status}));};
+ window.rrtaNativeStart=async descriptor=>{
+  if(key)return;
+  key=descriptor.shell_token;
+  try{
+   const url=await RRTALearnerScorm.verifyIsolation(descriptor,location.origin);
+   queue=RRTALearnerScorm.createSaveQueue({send:call,onState:(state,result)=>send({type:'saveState',state,closed:result?.attempt?.closed===true})});
+   bridge=RRTAScormBridge.createPilotBridge({frame,nonce:descriptor.nonce,expectedOrigin:descriptor.expected_message_origin,onConnect:()=>send({type:'connected'}),onMessage:m=>{const clean=RRTALearnerScorm.cleanMessage(m);return clean?queue.enqueue(clean):Promise.resolve({ok:true});}});
+   frame.setAttribute('sandbox',descriptor.iframe_sandbox);frame.src=url;frame.hidden=false;status.hidden=true;send({type:'ready'});
+  }catch(_){status.textContent='Secure course playback is unavailable.';send({type:'error'});}
+ };
+ window.rrtaNativeRetry=()=>queue?.retry();
+ window.rrtaNativeClose=async()=>{
+  if(!queue){send({type:'canClose'});return;}
+  if(queue.status().blocked){send({type:'saveState',state:'failed'});return;}
+  await bridge?.idle();await queue.idle();bridge?.destroy();send({type:'canClose'});
+ };
+})();
+</script></body></html>

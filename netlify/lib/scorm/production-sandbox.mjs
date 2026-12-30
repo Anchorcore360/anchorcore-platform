@@ -24,13 +24,13 @@ function guardedHeaders(pair) {
 }
 export function isSandboxContentRequest(req) {
   const path = new URL(req.url).pathname;
-  if (/^\/api\/scorm\/pilot\/content\/[A-Za-z0-9_-]{43}\/.+/.test(path)) return req.method === 'GET' || req.method === 'HEAD';
+  if (/^\/api\/scorm\/(?:pilot|learner)\/content\/[A-Za-z0-9_-]{43}\/.+/.test(path)) return req.method === 'GET' || req.method === 'HEAD';
   if (/^\/api\/scorm\/pilot\/csp-report\/[A-Za-z0-9_-]{43}$/.test(path)) return req.method === 'POST';
   return false;
 }
 export async function guardContentSandbox(req, context, pair) {
   if (!pair || new URL(req.url).origin !== pair.sandboxOrigin) return;
-  if (!isSandboxContentRequest(req)) return new Response(req.method === 'HEAD' ? null : 'This origin serves isolated SCORM pilot content only.', { status:404, headers:guardedHeaders(pair) });
+  if (!isSandboxContentRequest(req)) return new Response(req.method === 'HEAD' ? null : 'This origin serves isolated SCORM content only.', { status:404, headers:guardedHeaders(pair) });
   // Do not send Academy authentication or browser cookies to the content function.
   const clean = new Headers(req.headers);
   clean.delete('cookie');
@@ -46,3 +46,4 @@ export async function guardContentSandbox(req, context, pair) {
   heads.set('Access-Control-Expose-Headers', 'X-RRTA-Sandbox-Guard, Content-Security-Policy');
   return new Response(req.method === 'HEAD' ? null : res.body, { status:res.status, headers:heads });
 }
+

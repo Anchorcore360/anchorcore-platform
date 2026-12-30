@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {importVerifiedCertificate} from '../netlify/lib/scorm/certificate-import.mjs';
+const attempt='10000000-0000-4000-8000-000000000001',supplier='20000000-0000-4000-8000-000000000001';
+const job={attempt_id:attempt,supplier_id:supplier,provider_record_id:'test-provider-record',verified_completed_at:'2026-01-01T00:00:00.000Z',certificate_job:'pending'};
+const document={supplier_id:supplier,provider_record_id:job.provider_record_id,certificate_number:'TEST-123',issue_date:'2026-01-01',expiry_date:'2027-01-01',bytes:Buffer.from('%PDF-1.4\nSynthetic envelope for a unit test only\n%%EOF')};
+function setup({doc=document,storageOk=true,initial=job}={}){
+ let row=initial,fetches=0,uploads=0,issues=0;
+ const repository={getCertificateJob:async()=>row,finalizeCertificate:async data=>{issues++;return row={...row,...data,certificate_job:'issued',certificate_id:'123'};}};
+ const supplierAdapter={fetchOfficialCertificate:async ref=>{fetches++;assert.equal(ref.providerRecordId,job.provider_record_id);return doc;}};
+ const storage={putPrivateVerifiedPdf:async input=>{uploads++;assert.match(input.key,/^scorm\/[^/]+\/[a-f0-9]{64}\.pdf$/);return {key:input.key,sha256:input.sha256,private:true,scan_passed:storageOk};}};
+ return {run:()=>importVerifiedCertificate({attemptId:attempt,repository,supplier:supplierAdapter,storage,now:()=>Date.parse('2026-01-02T00:00:00Z')}),counts:()=>[fetches,uploads,issues]};
+}
+test('supplier-issued PDF is content addressed, scanned and issued once',async()=>{
+ const s=setup();const result=await s.run();assert.equal(result.certificate_job,'issued');assert.equal(result.certificate_number,'TEST-123');assert.deepEqual(await s.run(),result);assert.deepEqual(s.counts(),[1,1,1]);
+});
+test('rejects unrelated or missing supplier certificate, dates and invalid file without upload',async()=>{
+ for(const doc of [null,{...document,provider_record_id:'other'},{...document,supplier_id:attempt},{...document,issue_date:'2025-01-01'},{...document,issue_date:'2026-02-30'},{...document,bytes:Buffer.from('Not a PDF')}]){
+  const s=setup({doc});await assert.rejects(s.run());assert.deepEqual(s.counts(),[1,0,0]);
+ }
+});
+test('failed private storage or scan never issues a certificate',async()=>{
+ const s=setup({storageOk:false});await assert.rejects(s.run(),e=>e.code==='certificate_storage_not_verified');assert.deepEqual(s.counts(),[1,1,0]);
+});
+test('no verified job means no supplier request or certificate issuance',async()=>{
+ const s=setup({initial:null});await assert.rejects(s.run());assert.deepEqual(s.counts(),[0,0,0]);
+});

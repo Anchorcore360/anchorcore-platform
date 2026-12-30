@@ -44,8 +44,8 @@ export function resolveSandboxOrigin(envValue, appOrigin) {
 }
 
 /** Content-Security-Policy for one pilot session. Origins are pre-validated exact HTTPS origins. */
-export function buildCsp({ contentOrigin, token, appOrigin, allowed, separateOrigin, launchDocument = true }) {
-  const base = `${contentOrigin}${CONTENT_PREFIX}${token}/`;
+export function buildCsp({ contentOrigin, token, appOrigin, allowed, separateOrigin, launchDocument = true, contentPrefix = CONTENT_PREFIX, reportPrefix = REPORT_PREFIX }) {
+  const base = `${contentOrigin}${contentPrefix}${token}/`;
   const o = (allowed || []).join(' ');
   const src = (...extra) => [base, ...extra, o].filter(Boolean).join(' ');
   return [
@@ -67,7 +67,7 @@ export function buildCsp({ contentOrigin, token, appOrigin, allowed, separateOri
     // frame-ancestors: an opaque-origin parent never matches a source expression, which would
     // otherwise block the package's own nested local frames. Nested documents hold no nonce.
     ...(launchDocument ? [`frame-ancestors ${appOrigin}`] : separateOrigin ? [`frame-ancestors ${appOrigin} ${contentOrigin}`] : []),
-    `report-uri ${contentOrigin}${REPORT_PREFIX}${token}`
+    ...(reportPrefix ? [`report-uri ${contentOrigin}${reportPrefix}${token}`] : [])
   ].join('; ');
 }
 
@@ -330,3 +330,4 @@ export async function resetPilot({ repo, user, pkg }) {
   await repo.audit(user.id, 'pilot_attempt_reset', 'package', pkg, {});
   return { ok: true };
 }
+

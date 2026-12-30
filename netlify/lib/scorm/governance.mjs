@@ -24,7 +24,7 @@ export const PUBLISH_CHECKS = Object.freeze({
   real_playback_verified: 'The real supplier package has played end to end in the isolated pilot player (initialise, progress, suspend/resume, commit, finish).',
   supplier_data_agreed: 'Supplier data-sharing terms reviewed: exactly what learner data the supplier receives and where it is processed.',
   licensing_verified: 'Licence confirmed for RRTA employee use (seats, term, permitted hosting/wrapping).',
-  completion_reporting_verified: 'Completion, score and time reporting compared against the supplier\'s own records for the same synthetic attempt.'
+  completion_reporting_verified: 'RRTA internal SCORM usage, progress and course-reported completion compared with the actual synthetic test attempt. Supplier verification is separate.'
 });
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const cleanText = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
@@ -268,4 +268,5 @@ export async function requestDelete({ repo, store, user, body, sb }) {
   await repo.audit(user.id, 'delete_deferred', 'package', pkg, { checks: checks.map(c => [c.check, c.passed]) });
   throw Object.assign(new HttpError(409, 'deletion_deferred', 'Deletion is deferred: safe deletion cannot be guaranteed yet. Archive the package instead; nothing has been deleted.'), { extra: { checks } });
 }
+
 
