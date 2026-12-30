@@ -3,6 +3,7 @@
 import { HttpError } from './service.mjs';
 import { ensureSnapshot } from './pilot.mjs';
 import { allowedOriginsFor } from './origins.mjs';
+import { isGatewayToken, gatewayFetch } from './storage-gateway.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA=/^[a-f0-9]{64}$/;
 const fail=(status,code,message)=>{throw new HttpError(status,code,message);};
@@ -30,9 +31,9 @@ export async function prepareInternalTest({repo,store,sb,contentStore,user,body,
 }
 export function internalCourseStorage({supabaseUrl,secretKey,fetchImpl=fetch}){
   const root=new URL(supabaseUrl);
-  if(root.protocol!=='https:'||root.username||root.password||root.pathname!=='/'||root.hash||root.search||!secretKey?.startsWith('sb_secret_'))fail(503,'storage_config','Internal learning storage is not configured.');
+  if(root.protocol!=='https:'||root.username||root.password||root.pathname!=='/'||root.hash||root.search||(!secretKey?.startsWith('sb_secret_')&&!isGatewayToken(secretKey)))fail(503,'storage_config','Internal learning storage is not configured.');
   async function request(path,method,body){
-    const r=await fetchImpl(new URL('/rest/v1/'+path,root),{method,headers:{apikey:secretKey,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});
+    const r=isGatewayToken(secretKey)?await gatewayFetch(root,secretKey,path,method,{},body,null,fetchImpl):await fetchImpl(new URL('/rest/v1/'+path,root),{method,headers:{apikey:secretKey,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000)});
     if(!r.ok)fail(503,'internal_storage','Internal learning storage is unavailable.');
     const result=await r.json();
     if(!Array.isArray(result))fail(503,'internal_storage','Internal learning storage returned an invalid result.');

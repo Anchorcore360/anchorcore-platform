@@ -1,6 +1,7 @@
 // Staged durable state adapter. Server-only; never import in web/native bundles.
 // Uses single-row, revision-conditional updates for atomic compare-and-swap.
 import { LearnerError } from './learner-runtime.mjs';
+import { isGatewayToken, gatewayFetch } from './storage-gateway.mjs';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA=/^[a-f0-9]{64}$/;
 const valid=(v,pattern)=>{if(!pattern.test(v||''))throw new LearnerError(400,'invalid_storage_reference');return v;};
@@ -9,7 +10,7 @@ const stateTable='rrta_scorm_runtime_states', publicationTable='rrta_scorm_publi
 export function learnerPersistence({supabaseUrl,secretKey,lookupGovernance,fetchImpl=fetch}) {
   const root=new URL(supabaseUrl);
   if(root.protocol!=='https:'||root.username||root.password||root.pathname!=='/'||root.hash||root.search||
-     typeof secretKey!=='string'||!secretKey.startsWith('sb_secret_'))throw new LearnerError(500,'invalid_storage_configuration');
+     typeof secretKey!=='string'||(!secretKey.startsWith('sb_secret_')&&!isGatewayToken(secretKey)))throw new LearnerError(500,'invalid_storage_configuration');
   async function request(table,method,params,body,prefer,maxRows=1) {
     const url=new URL('/rest/v1/'+table,root);
     for(const [k,v] of Object.entries(params||{}))url.searchParams.set(k,v);
@@ -17,7 +18,7 @@ export function learnerPersistence({supabaseUrl,secretKey,lookupGovernance,fetch
     if(body!==undefined)headers['Content-Type']='application/json';
     if(prefer)headers.Prefer=prefer;
     let r;
-    try{r=await fetchImpl(url,{method,headers,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),...(body!==undefined?{body:JSON.stringify(body)}:{})});}
+    try{r=isGatewayToken(secretKey)?await gatewayFetch(root,secretKey,table,method,params,body,prefer,fetchImpl):await fetchImpl(url,{method,headers,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),...(body!==undefined?{body:JSON.stringify(body)}:{})});}
     catch(_){throw new LearnerError(503,'runtime_storage_unavailable');}
     if(!r.ok)throw new LearnerError(503,'runtime_storage_unavailable');
     let rows;
