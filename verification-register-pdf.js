@@ -41,7 +41,7 @@
      const title=lines(row.title,35),body=lines(row.body,40),height=Math.max(36,title.length*11+body.length*9+11);
      if(top+height>790)newPage();
      if(stripe++%2===1)rectangle(M,top,RIGHT-M,height,'0.96 0.97 0.98');
-     const logo=image(row.logo,M+5,top+6,23,23),x=logo?M+34:M+6;let y=top+11;
+     const logo=image(row.logo,M+4,top+5,31,26),x=logo?M+39:M+6;let y=top+11;
      for(const line of title){text(x,y,line,9,true);y+=11;}
      for(const line of body){text(x,y,line,7.5,false,color.muted);y+=9;}
      text(285,top+15,row.issued,8);text(352,top+15,row.expires,8);

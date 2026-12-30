@@ -9,7 +9,7 @@
  const statusText=v=>({valid:'Valid',expiring:'Expiring',expired:'Expired',unknown:'Status unavailable'}[safeStatus(v)]);
  const fmt=d=>{if(!d)return 'Not recorded';const date=new Date(String(d).slice(0,10)+'T00:00:00');return Number.isFinite(date.getTime())?date.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'}):'Not recorded';};
  const assetUrl=(type,id)=>{const u=new URL(site+'/functions/v1/verification-asset');u.searchParams.set('token',token||'');u.searchParams.set('type',type);if(id!==undefined&&id!==null&&String(id)!=='')u.searchParams.set('accreditation_id',String(id));return u.toString();};
- const schemeKey=body=>{const name=String(body||'').toLowerCase();return name.includes('smart award')?'smart':name.includes('npors')?'npors':name.includes('eusr')?'eusr':name.includes('ipaf')?'ipaf':name.includes('openreach')?'openreach':null;};
+ const schemeKey=body=>{const name=String(body||'').toLowerCase();return /\b(?:nrswa|street\s*works)\b/.test(name)?'nrswa':name.includes('smart award')?'smart':name.includes('npors')?'npors':name.includes('eusr')?'eusr':name.includes('ipaf')?'ipaf':name.includes('openreach')?'openreach':null;};
  let rows=[],filter='all',loading=false,sequence=0;
  let person=null,checked=null;
  function recordName(a){
