@@ -38,6 +38,6 @@ export function internalCourseStorage({supabaseUrl,secretKey,fetchImpl=fetch}){
   }
   return {
     async createAssignment(body){const rows=await request('rpc/rrta_scorm_assign_internal_test','POST',body);if(rows.length!==1)fail(503,'internal_storage','The test assignment could not be confirmed.');return rows[0];},
-    async usage(){const rows=await request('rrta_scorm_internal_usage?select=course_id,title,provider,is_test,assigned,launched,completed_reported,attempts,verified&order=title.asc&limit=1000','GET');if(rows.length===1000)fail(503,'report_limit','Usage report requires pagination.');return rows;}
+    async usage(){const rows=await request('rpc/rrta_scorm_internal_usage','POST',{});if(rows.length===1000)fail(503,'report_limit','Usage report requires pagination.');return rows;}
   };
 }
