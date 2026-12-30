@@ -23,6 +23,8 @@ export async function importVerifiedCertificate({attemptId,repository,supplier,s
  // Size and envelope sanity checks, not a PDF malware scan. Quarantine/scan
  // downloaded PDFs before serving them and retain only approved supplier bytes.
  if(!(doc.bytes instanceof Uint8Array)||doc.bytes.length<20||doc.bytes.length>10*1024*1024)fail(422,'invalid_certificate_pdf');
+ const mapped=job.accreditation_catalog_id!=null;
+ if(mapped&&(!/^[1-9][0-9]{0,18}$/.test(job.accreditation_catalog_id)||!UUID.test(job.learner_id||'')||!safeRef(job.accreditation_name)||!doc.expiry_date))fail(409,'accreditation_mapping_invalid');
  const bytes=Buffer.from(doc.bytes);
  if(!bytes.subarray(0,5).equals(Buffer.from('%PDF-'))||!bytes.subarray(-1024).toString('latin1').includes('%%EOF'))fail(422,'invalid_certificate_pdf');
  const sha=digest(bytes),key='scorm/'+attemptId+'/'+sha+'.pdf';
@@ -30,6 +32,14 @@ export async function importVerifiedCertificate({attemptId,repository,supplier,s
  // overwrite a different object. Storage reports authenticated, scanned bytes.
  const stored=await storage.putPrivateVerifiedPdf({key,bytes,sha256:sha});
  if(stored?.key!==key||stored?.sha256!==sha||stored?.private!==true||stored?.scan_passed!==true)fail(503,'certificate_storage_not_verified');
+ if(mapped){
+  // Exact same scanned bytes, under the existing private learner-documents
+  // ownership prefix. Never link an arbitrary URL or learner-uploaded PDF.
+  const accreditationKey=job.learner_id+'/online-learning/'+attemptId+'/'+sha+'.pdf';
+  if(typeof storage.putPrivateVerifiedAccreditationPdf!=='function')fail(503,'accreditation_storage_unavailable');
+  const copy=await storage.putPrivateVerifiedAccreditationPdf({key:accreditationKey,bytes,sha256:sha});
+  if(copy?.key!==accreditationKey||copy?.sha256!==sha||copy?.bucket!=='learner-documents'||copy?.private!==true||copy?.scan_passed!==true)fail(503,'accreditation_storage_not_verified');
+ }
  return repository.finalizeCertificate({attempt_id:attemptId,certificate_number:doc.certificate_number,
   issue_date:doc.issue_date,expiry_date:doc.expiry_date??null,object_key:key,pdf_sha256:sha});
 }

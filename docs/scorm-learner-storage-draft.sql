@@ -135,6 +135,12 @@ create table public.rrta_scorm_certificate_mappings (
  publication_id uuid primary key references public.rrta_scorm_publications(id) on delete restrict,
  online_course_id uuid not null references public.online_courses(id) on delete restrict,
  catalogue_course_id bigint not null references public.courses(id) on delete restrict,
+ -- Optional, Academy-approved link to the separate workforce catalogue. Never
+ -- infer equivalence from a title, or use the courses ID as an accreditation ID.
+ accreditation_catalog_id bigint references public.accreditation_catalog(id) on delete restrict,
+ accreditation_name text,
+ check ((accreditation_catalog_id is null) = (accreditation_name is null)),
+ check (accreditation_name is null or length(trim(accreditation_name)) between 1 and 250),
  approved boolean not null default false,
  template_version text not null,
  approved_at timestamptz,
@@ -162,6 +168,11 @@ create table public.rrta_scorm_certificate_jobs (
  assignment_id uuid not null unique,
  status text not null default 'pending' check (status in ('pending','issued','failed')),
  certificate_id bigint unique references public.certificates(id) on delete restrict,
+ accreditation_catalog_id bigint references public.accreditation_catalog(id) on delete restrict,
+ accreditation_name text,
+ accreditation_id bigint unique references public.accreditations(id) on delete restrict,
+ check ((accreditation_catalog_id is null) = (accreditation_name is null)),
+ check ((status='issued' and accreditation_catalog_id is not null) = (accreditation_id is not null)),
  supplier_id uuid,
  supplier_certificate_number text,
  course_title text,
@@ -203,11 +214,12 @@ on public.rrta_scorm_certificate_mappings for each statement execute function pu
 -- A uniquely keyed job cannot be duplicated by concurrent workers.
 -- Evidence authentication itself is the separately reviewed provider adapter.
 create function rrta_scorm_private.queue_verified_certificate() returns trigger
-language plpgsql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $
+declare approved_catalog bigint; approved_name text;
 begin
  if current_setting('role',true) is distinct from 'service_role' then raise exception 'Service role required'; end if;
  perform pg_catalog.pg_advisory_xact_lock(728091437561032::bigint);
- perform 1 from public.rrta_scorm_attempt_results a
+ select m.accreditation_catalog_id,m.accreditation_name into approved_catalog,approved_name from public.rrta_scorm_attempt_results a
  join public.rrta_scorm_publications p on p.id=a.publication_id
  join public.rrta_scorm_certificate_mappings m on m.publication_id=p.id
  join public.online_course_assignments x on x.id=a.assignment_id
@@ -226,10 +238,11 @@ begin
  and m.template_version=new.template_version
  and x.learner_id=a.learner_id and x.course_id=a.course_id
  and o.is_active and not o.is_test and c.active
+ and p.test_learner_id is null
  for share of x,o,c;
  if not found then raise exception 'Verified SCORM completion association mismatch'; end if;
- insert into public.rrta_scorm_certificate_jobs(attempt_id,assignment_id)
- values(new.attempt_id,new.assignment_id);
+ insert into public.rrta_scorm_certificate_jobs(attempt_id,assignment_id,accreditation_catalog_id,accreditation_name)
+ values(new.attempt_id,new.assignment_id,approved_catalog,approved_name);
  return new;
 end;
 $$;
@@ -250,7 +263,8 @@ from public.rrta_scorm_certificate_mappings;
 create view public.rrta_scorm_verified_read with (security_invoker=true) as
 select v.attempt_id,v.assignment_id,v.learner_id,v.online_course_id,v.publication_id,
  v.catalogue_course_id::text as catalogue_course_id,v.supplier_id,v.provider_record_id,
- v.evidence_sha256,v.verified_score,v.verified_completed_at,v.template_version,j.status as certificate_job,j.certificate_id::text as certificate_id
+ v.evidence_sha256,v.verified_score,v.verified_completed_at,v.template_version,j.status as certificate_job,j.certificate_id::text as certificate_id,
+ j.accreditation_catalog_id::text as accreditation_catalog_id,j.accreditation_name,j.accreditation_id::text as accreditation_id
 from public.rrta_scorm_verified_completions v join public.rrta_scorm_certificate_jobs j using(attempt_id);
 -- Transactional certificate record linking. No public file URL: a separately
 -- authorized download service must check ownership and issue a short-lived URL.
@@ -263,6 +277,13 @@ declare j public.rrta_scorm_certificate_jobs%rowtype;
  v public.rrta_scorm_verified_completions%rowtype;
  issued_id bigint;
  issued_course_title text;
+ issuer text;
+ workforce_id uuid;
+ accreditation_path text;
+ accreditation_row bigint;
+ existing_count integer;
+ catalogue_code text;
+ catalogue_description text;
 begin
  if current_setting('role',true) is distinct from 'service_role' then raise exception 'Service role required'; end if;
  if p_certificate_number is null or length(p_certificate_number) not between 1 and 250
@@ -283,7 +304,7 @@ begin
   return query select j.certificate_id::text,j.status; return;
  end if;
  if p_issue_date < (v.verified_completed_at at time zone 'UTC')::date then raise exception 'Certificate predates completion'; end if;
- select c.title into issued_course_title from public.rrta_scorm_publications p
+ select c.title,o.provider into issued_course_title,issuer from public.rrta_scorm_publications p
  join public.rrta_scorm_certificate_mappings m on m.publication_id=p.id
  join public.online_course_assignments x on x.id=v.assignment_id
  join public.online_courses o on o.id=x.course_id
@@ -291,17 +312,64 @@ begin
  where p.id=v.publication_id and p.enabled and p.supplier_id=v.supplier_id
  and m.approved and m.online_course_id=v.online_course_id and m.catalogue_course_id=v.catalogue_course_id
  and m.template_version=v.template_version and x.learner_id=v.learner_id and x.course_id=v.online_course_id
- and o.is_active and not o.is_test and c.active for share of x,o,c;
+ and o.is_active and not o.is_test and c.active and p.test_learner_id is null
+ and m.accreditation_catalog_id is not distinct from j.accreditation_catalog_id
+ and m.accreditation_name is not distinct from j.accreditation_name
+ for update of x for share of o,c;
  if not found then raise exception 'Certificate assignment association mismatch'; end if;
- -- No guessed accreditation equivalences and no write to an existing certificate.
- -- Certificate PDF access is via separate private object key, never public URL.
+ -- Only explicitly Academy-approved mapping can satisfy a workforce qualification.
+ -- The same scanned PDF also lives in the existing private learner document bucket
+ -- with the owner prefix used by desktop, mobile and QR certificate viewers.
+ if j.accreditation_catalog_id is not null then
+  select a.module_code,a.description into catalogue_code,catalogue_description
+  from public.accreditation_catalog a where a.id=j.accreditation_catalog_id and a.active for share;
+  if not found then raise exception 'Accreditation mapping inactive'; end if;
+  -- Online-only evidence cannot imply a full First Aid at Work qualification.
+  if upper(coalesce(catalogue_code,'')||' '||coalesce(catalogue_description,'')||' '||j.accreditation_name) ~ '(^|[^A-Z])(FAW|FIRST AID AT WORK)([^A-Z]|$)'
+     and upper(coalesce(catalogue_code,'')) <> 'EFAW'
+  then raise exception 'Full First Aid requires a separately approved practical qualification'; end if;
+  if upper(coalesce(catalogue_code,''))='EFAW' and j.accreditation_name <> 'EFAW LMS'
+  then raise exception 'Online EFAW evidence must retain its delivery route'; end if;
+  if p_expiry_date is null then raise exception 'Mapped accreditation needs an approved expiry date'; end if;
+  select p.id into strict workforce_id from public.people p where p.profile_id=v.learner_id;
+  accreditation_path := v.learner_id::text||'/online-learning/'||p_attempt_id::text||'/'||p_pdf_sha256||'.pdf';
+  if not exists(select 1 from storage.objects s where s.bucket_id='learner-documents' and s.name=accreditation_path)
+  then raise exception 'Private accreditation PDF not stored'; end if;
+  -- Never overwrite an independently uploaded record or revive an archived record.
+  select count(*),min(a.id) into existing_count,accreditation_row from public.accreditations a
+  where (a.learner_id=v.learner_id or a.person_id=workforce_id)
+  and a.accreditation_catalog_id=j.accreditation_catalog_id
+  and lower(trim(a.awarding_body))=lower(trim(issuer))
+  and a.certificate_number=p_certificate_number;
+  if existing_count>1 then raise exception 'Duplicate accreditation evidence needs Academy review'; end if;
+  if existing_count=1 then
+   if not exists(select 1 from public.accreditations a where a.id=accreditation_row and a.issue_date=p_issue_date
+      and a.expiry_date is not distinct from p_expiry_date and a.archived_at is null and a.superseded_by is null
+      and a.status<>'archived' and a.accreditation_name=j.accreditation_name and a.certificate_url is not null and trim(a.certificate_url)<>'')
+   then raise exception 'Existing accreditation needs Academy review'; end if;
+  else
+   insert into public.accreditations(learner_id,person_id,accreditation_catalog_id,accreditation_name,
+    awarding_body,certificate_number,issue_date,expiry_date,certificate_url,status)
+   values(v.learner_id,workforce_id,j.accreditation_catalog_id,j.accreditation_name,issuer,
+    p_certificate_number,p_issue_date,p_expiry_date,accreditation_path,
+    case when p_expiry_date<current_date then 'expired'
+         when p_expiry_date<=current_date+90 then 'expiring' else 'current' end)
+   returning id into accreditation_row;
+  end if;
+ end if;
+ -- Certificate and accreditation issuance and the learning matrix update are atomic.
+ -- Certificate PDF access uses a private object key, never a public URL.
  insert into public.certificates(learner_id,course_id,certificate_number,issue_date,expiry_date,file_url)
  values(v.learner_id,v.catalogue_course_id,p_certificate_number,p_issue_date,p_expiry_date,null)
  returning id into issued_id;
  update public.rrta_scorm_certificate_jobs q
- set status='issued',certificate_id=issued_id,supplier_id=v.supplier_id,
+ set status='issued',certificate_id=issued_id,accreditation_id=accreditation_row,supplier_id=v.supplier_id,
  supplier_certificate_number=p_certificate_number,course_title=issued_course_title,issue_date=p_issue_date,expiry_date=p_expiry_date,object_key=p_object_key,pdf_sha256=p_pdf_sha256
  where q.attempt_id=p_attempt_id;
+ update public.online_course_assignments x set status='completed',progress=100,score=v.verified_score,
+  completed_at=v.verified_completed_at,updated_at=now()
+ where x.id=v.assignment_id and x.learner_id=v.learner_id and x.course_id=v.online_course_id;
+ if not found then raise exception 'Learning assignment missing'; end if;
  return query select issued_id::text,'issued'::text;
 end;
 $$;

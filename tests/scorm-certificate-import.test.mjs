@@ -25,3 +25,24 @@ test('failed private storage or scan never issues a certificate',async()=>{
 test('no verified job means no supplier request or certificate issuance',async()=>{
  const s=setup({initial:null});await assert.rejects(s.run());assert.deepEqual(s.counts(),[0,0,0]);
 });
+
+test('mapped qualifications require the identical scanned PDF in the private workforce bucket before issuing',async()=>{
+ const learner='30000000-0000-4000-8000-000000000001';
+ const mapped={...job,learner_id:learner,accreditation_catalog_id:'344',accreditation_name:'COSHH Awareness'};
+ for(const mode of ['missing','wrong-bucket','scan-failed','success']){
+  let issued=0;
+  const storage={putPrivateVerifiedPdf:async input=>({...input,private:true,scan_passed:true})};
+  if(mode!=='missing')storage.putPrivateVerifiedAccreditationPdf=async input=>{
+   assert.match(input.key,new RegExp('^'+learner+'/online-learning/'+attempt+'/[a-f0-9]{64}\\.pdf$'));
+   assert.deepEqual(input.bytes,document.bytes);
+   return {key:input.key,sha256:input.sha256,bucket:mode==='wrong-bucket'?'public':'learner-documents',private:true,scan_passed:mode!=='scan-failed'};
+  };
+  const run=()=>importVerifiedCertificate({attemptId:attempt,repository:{getCertificateJob:async()=>mapped,finalizeCertificate:async()=>{issued++;return {certificate_job:'issued'};}},supplier:{fetchOfficialCertificate:async()=>document},storage,now:()=>Date.parse('2026-01-02T00:00:00Z')});
+  if(mode==='success'){assert.equal((await run()).certificate_job,'issued');assert.equal(issued,1);}
+  else {await assert.rejects(run());assert.equal(issued,0);}
+ }
+});
+test('mapped certificate without expiry fails before storing',async()=>{
+ const s=setup({initial:{...job,learner_id:'30000000-0000-4000-8000-000000000001',accreditation_catalog_id:'344',accreditation_name:'COSHH Awareness'},doc:{...document,expiry_date:null}});
+ await assert.rejects(s.run(),e=>e.code==='accreditation_mapping_invalid');assert.deepEqual(s.counts(),[1,0,0]);
+});
