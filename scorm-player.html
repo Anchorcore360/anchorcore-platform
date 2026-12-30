@@ -3,7 +3,7 @@
 <style>
 *{box-sizing:border-box}body{margin:0;font:16px Arial,sans-serif;background:#f4f6f8;color:#18202a}header{background:#172332;color:white;display:flex;align-items:center;gap:12px;padding:12px 18px;flex-wrap:wrap}header h1{margin:0;font-size:18px;flex:1}button,a.action{font:inherit;border:1px solid #c6cbd2;border-radius:8px;padding:10px 14px;color:#172332;background:white;cursor:pointer;text-decoration:none}button:disabled{opacity:.5;cursor:default}main{max-width:620px;margin:8vh auto;padding:24px;background:white;border:1px solid #dce1e6;border-radius:12px}#player{display:block;width:100%;height:calc(100dvh - 100px);border:0;background:white}#save{padding:8px 18px;font-size:14px;background:#e7ebef;min-height:38px}#save[data-state=failed]{background:#ffe8e7;color:#9c1625}#retry{margin-left:10px}[hidden]{display:none!important}@media(max-width:600px){header{padding:10px}header h1{flex-basis:100%}main{margin:20px}#player{height:calc(100dvh - 150px)}}
 </style></head><body>
-<header><h1>RRTA · Online Learning</h1><button id="full" hidden>Full screen</button><button id="close">Return to My Learning</button></header>
+<header><h1>RRTA · Online Learning</h1><button id="full" hidden>Full screen</button><button id="close">Save and close</button></header>
 <div id="save" role="status" hidden><span id="saveText">Preparing course…</span><button id="retry" hidden>Retry save</button></div>
 <main id="message"><h2>Online Learning</h2><p id="status" role="status">Checking course access…</p></main>
 <iframe id="player" title="Online course" referrerpolicy="no-referrer" allow="fullscreen" allowfullscreen hidden></iframe>
@@ -29,10 +29,11 @@
  $('retry').onclick=()=>queue?.retry();
  $('close').onclick=async()=>{
   if(closing)return;
-  if(courseOpened&&!confirm('Have you used the course’s own Exit or Finish button? Leave only after your latest progress has saved.'))return;
+  if(courseOpened&&!confirm('Save and close? RRTA will wait for any pending saves. Use the course’s own Exit or Finish option first if available to save the latest lesson.'))return;
   if(queue?.status().blocked){saveState('failed');return;}
   closing=true;
   $('close').disabled=true;
+  if(courseOpened)$('saveText').textContent='Saving progress before closing…';
   if(bridge)await bridge.idle();
   if(queue)await queue.idle();
   courseOpened=false;bridge?.destroy();location.assign('online-learning.html');
