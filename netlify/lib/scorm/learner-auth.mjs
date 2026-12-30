@@ -51,10 +51,11 @@ export function createLearnerAuth({ request, supabaseUrl, publishableKey, fetchI
       return data;
     },
     getAssignment(assignmentId,learnerId) {
-      return row('online_course_assignments','id,learner_id,course_id,online_courses(id,is_active,is_test,scorm_version)',{
+      return row('online_course_assignments','id,learner_id,course_id,online_courses(id,slug,is_active,is_test,scorm_version)',{
         id:'eq.'+validId(assignmentId),learner_id:'eq.'+validId(learnerId)
       });
     }
   };
 }
+
 

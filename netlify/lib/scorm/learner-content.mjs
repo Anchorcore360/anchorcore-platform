@@ -18,7 +18,7 @@ export function learnerContent({store,publications,contentStore,appOrigin,sandbo
     if(!TOKEN.test(token||''))fail(404,'content_unavailable');
     const record=await store.loadByContentHash(hash(token));
     if(!record||record.closed||record.session?.ended||record.session?.expiresAt<=now()||!SHA.test(record.sha256||'')||record.session?.contentHash!==hash(token))fail(404,'content_unavailable');
-    const p=requirePublication(await publications.getActive(record.courseId),record.courseId);
+    const p=requirePublication(await publications.getActive(record.courseId),record.courseId,record.testCourse?record.userId:null);
     if(p.id!==record.publicationId||p.sha256!==record.sha256)fail(404,'content_unavailable');
     const index=await contentStore.get(p.sha256+'/__index.json',{type:'json'});
     if(!index?.complete||index.sha256!==p.sha256||!Array.isArray(index.files)||!HTML.test(index.launch_path||'')||!index.files.includes(index.launch_path))fail(423,'snapshot_unavailable');
@@ -56,3 +56,4 @@ export function learnerContent({store,publications,contentStore,appOrigin,sandbo
     }
   };
 }
+

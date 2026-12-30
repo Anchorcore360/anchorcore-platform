@@ -31,16 +31,15 @@ export async function authorizeAssignment({ auth, assignmentId }) {
   if (!assignment || assignment.id !== assignmentId || assignment.learner_id !== user.id) deny(404, 'assignment_not_found');
   const course = assignment.online_courses;
   if (!UUID.test(course?.id || '') || assignment.course_id !== course.id || course.is_active !== true ||
-      course.is_test === true || course.scorm_version !== '1.2') deny(409, 'course_unavailable');
-  return { userId: user.id, assignmentId, courseId: course.id };
+      (course.is_test === true && !/^rrta-scorm-pilot-[0-9a-f-]{36}$/.test(course.slug||'')) || course.scorm_version !== '1.2') deny(409, 'course_unavailable');
+  return { userId: user.id, assignmentId, courseId: course.id, ...(course.is_test===true?{testCourse:true}:{}) };
 }
 
-export function requirePublication(p, courseId) {
+export function requirePublication(p, courseId, testUserId = null) {
+  const privateTest=!!p?.test_learner_id;
   if (!p || p.course_id !== courseId || !UUID.test(p.id || '') || !UUID.test(p.package_id || '') ||
       !SHA.test(p.sha256 || '') || p.enabled !== true || p.archived === true ||
-      p.licence_confirmed !== true || p.data_sharing_reviewed !== true ||
-      p.desktop_playback_verified !== true || p.android_playback_verified !== true ||
-      p.reporting_verified !== true || p.supplier_approved !== true) deny(423, 'publication_not_approved');
+      p.licence_confirmed !== true || (privateTest ? (!UUID.test(testUserId||'')||p.test_learner_id!==testUserId||p.supplier_suspended===true||!Array.isArray(p.allowed_origins)||p.allowed_origins.length!==0) : (testUserId!==null||p.data_sharing_reviewed!==true||p.desktop_playback_verified!==true||p.android_playback_verified!==true||p.reporting_verified!==true||p.supplier_approved!==true))) deny(423, 'publication_not_approved');
   // Mastery score is defined by the immutable published version, not the client.
   if (p.mastery_score != null && p.mastery_score !== '' &&
       (typeof p.mastery_score !== 'number' || !Number.isFinite(p.mastery_score) || p.mastery_score < 0 || p.mastery_score > 100)) {
@@ -76,7 +75,7 @@ const summary = (record, publication) => ({
 export function learnerRuntime({ store, publications, verification, now = () => Date.now() }) {
   async function context(auth, assignmentId) {
     const subject = await authorizeAssignment({ auth, assignmentId });
-    const publication = requirePublication(await publications.getActive(subject.courseId), subject.courseId);
+    const publication = requirePublication(await publications.getActive(subject.courseId), subject.courseId, subject.testCourse?subject.userId:null);
     return { subject, publication };
   }
   async function launch({ auth, assignmentId, mode = 'resume', previousAttemptId }) {
@@ -180,7 +179,7 @@ export function learnerRuntime({ store, publications, verification, now = () => 
     const old=await store.load(assignmentId);
     if(old&&!pinMatches(old,subject,p))deny(409,'attempt_version_mismatch');
     const attempt=old?summary(old,p):null;
-    if(old?.closed&&verification){
+    if(old?.closed&&verification&&!subject.testCourse){
       const result=await verification.getAssignmentVerification(assignmentId);
       if(result){
         if(result.attempt_id!==old.attemptId||result.assignment_id!==subject.assignmentId||
@@ -194,4 +193,5 @@ export function learnerRuntime({ store, publications, verification, now = () => 
   }
   return { launch, commit, status };
 }
+
 

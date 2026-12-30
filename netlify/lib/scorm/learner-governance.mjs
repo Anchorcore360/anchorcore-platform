@@ -9,5 +9,7 @@ export const learnerGovernance=repo=>async packageId=>{
   licence_confirmed:supplier?.licensing_confirmed===true,
   data_sharing_reviewed:supplier?.data_sharing_reviewed===true,
   supplier_approved:supplier?.status==='approved',
+  supplier_suspended:!supplier||supplier.status==='suspended',
   allowed_origins:allowedOriginsFor({supplier,origins:await repo.listOrigins(pkg.supplier_id)})};
 };
+
