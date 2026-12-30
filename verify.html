@@ -3,81 +3,58 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Accreditation Verification | RRTA</title>
-<link rel="stylesheet" href="styles.css">
-<script src="assets/portal-logo-telecoms.js"></script>
-<style>
-body{background:#f4f6f7;color:#1f2933}.verify-shell{max-width:1320px;margin:0 auto;padding:28px 28px 60px}.verify-card{background:#fff;border:1px solid #dbe1e6;border-radius:14px;overflow:hidden}.person-area{display:grid;grid-template-columns:190px 1fr;gap:34px;padding:28px 30px}.identity-side{text-align:center}.person-photo{width:126px;height:150px;object-fit:cover;border-radius:8px;border:1px solid #cfd6dc;background:#f6f7f8;display:block;margin:0 auto 12px}.photo-placeholder{width:126px;height:150px;border-radius:8px;border:1px dashed #c4cbd2;background:#f6f7f8;margin:0 auto 12px;display:grid;place-items:center;color:#737d87;font-size:13px}.qr-box{width:112px;height:112px;margin:8px auto 0;background:#fff;padding:5px;border:1px solid #d9dee3}.qr-box canvas,.qr-box img{width:100%!important;height:100%!important}.details-title{font-size:13px;font-weight:800;color:#7b1723;text-transform:uppercase;letter-spacing:.06em;margin-bottom:14px}.details-grid{display:grid;grid-template-columns:160px minmax(220px,1fr);gap:13px 24px;max-width:650px;align-items:center}.details-grid dt{font-weight:750;color:#596573}.details-grid dd{margin:0;color:#28323c}.status-active{color:#168343;font-weight:800}.status-archived{color:#b42318;font-weight:800}.toolbar{display:flex;gap:18px;align-items:center;flex-wrap:wrap;border-top:1px solid #e3e7eb;border-bottom:1px solid #e3e7eb;padding:16px 30px;background:#fafbfc}.toolbar label{font-size:13px;font-weight:750;display:flex;align-items:center;gap:8px}.toolbar select{min-width:190px;padding:8px 10px;border:1px solid #cfd6dc;border-radius:7px;background:#fff}.table-wrap{padding:0 30px 30px}.table-title{text-align:center;background:#e6f3f6;padding:12px;font-weight:800;margin-top:22px}.verify-table{width:100%;border-collapse:collapse}.verify-table th,.verify-table td{padding:12px 10px;border-bottom:1px solid #dde3e8;text-align:left;font-size:13px;vertical-align:middle}.verify-table th{font-size:11px;text-transform:uppercase;color:#66727e;font-weight:800;background:#fff}.verify-table td.status-cell{font-weight:800;text-align:center}.status-cell.valid{background:#e7f6ed;color:#17733d}.status-cell.expiring{background:#fff3cd;color:#8a6400}.status-cell.expired{background:#fde7e9;color:#a51d2a}.view-btn{display:inline-block;color:#1672b8;font-weight:750;text-decoration:underline;padding:4px}.error-box{padding:14px;border-radius:9px;background:#fdebec;color:#9b1c28;margin-top:16px}.muted{color:#66727e}.live-note{display:flex;justify-content:flex-end;padding:12px 30px 0}.live-badge{display:inline-flex;align-items:center;padding:5px 9px;border-radius:999px;background:#e8f6ed;color:#176b37;font-size:11px;font-weight:850}.hidden{display:none!important}@media(max-width:780px){.verify-shell{padding:12px}.verify-card{border-radius:12px}.person-area{grid-template-columns:132px 1fr;gap:18px;padding:18px}.person-photo,.photo-placeholder{width:112px;height:132px}.qr-box{width:102px;height:102px}.details-title{margin-bottom:10px}.details-grid{grid-template-columns:125px 1fr;gap:9px 12px}.details-grid dt{margin:0;font-size:12px}.details-grid dd{font-size:13px}.live-note{padding:10px 18px 0}.toolbar{padding:12px 18px;gap:16px}.toolbar label{width:auto}.toolbar select{min-width:170px}.table-wrap{padding:0 18px 22px;overflow-x:auto}.table-title{margin-top:14px}.verify-table{display:table;width:100%;min-width:720px}.verify-table thead{display:table-header-group}.verify-table tbody{display:table-row-group}.verify-table tr{display:table-row;border:0;margin:0}.verify-table th,.verify-table td{display:table-cell;width:auto;padding:10px 8px}.verify-table td:before{display:none}.verify-table td.status-cell{text-align:center}.view-btn{padding:4px}}
-</style>
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#17171c">
+<title>Accreditation Verification | Rapid Response</title>
+<link rel="stylesheet" href="verify.css">
+<script src="assets/portal-logo-telecoms.js" defer></script>
+<script src="qualification-scheme-logo-assets.js" defer></script>
+<script src="verify.js" defer></script>
 </head>
 <body>
-<header class="site-header"><div class="header-inner"><img id="verifyBrandLogo" src="rrta-logo.png" class="brand-logo" alt="Rapid Response Telecoms"><div class="header-user">Accreditation Verification</div></div></header>
+<header class="brand-bar">
+  <div class="brand-inner">
+    <img id="verifyBrandLogo" src="rrta-logo.png" alt="Rapid Response Telecoms" class="brand-logo">
+    <div class="brand-label">Accreditation<br><strong>Verification</strong></div>
+  </div>
+</header>
 <main class="verify-shell">
-  <section id="verifyApp" class="verify-card">
-    <div class="live-note"><span class="live-badge">LIVE RECORD</span></div>
-    <div class="person-area">
-      <aside class="identity-side">
-        <div id="photoWrap"><div class="photo-placeholder">Operative photo</div></div>
-        <div id="qrCode" class="qr-box" aria-label="Verification QR code"></div>
-      </aside>
-      <section>
-        <div class="details-title">Operative details</div>
-        <dl class="details-grid">
-          <dt>Name</dt><dd id="personName">Loading…</dd>
-          <dt>Employee number</dt><dd id="employeeNo">—</dd>
-          <dt>Company status</dt><dd id="companyStatus">—</dd>
-          <dt>Employer</dt><dd id="organisation">—</dd>
-          <dt>Job title</dt><dd id="jobTitle">—</dd>
-          <dt>Primary job role</dt><dd id="primaryRole">—</dd>
-          <dt>Secondary job role</dt><dd id="secondaryRole">—</dd>
-        </dl>
-      </section>
-    </div>
-    <div class="toolbar">
-      <label>Job Role <select id="roleFilter"><option value="all">All certifications</option></select></label>
-      <label><input id="showExpired" type="checkbox"> Include expired</label>
-    </div>
-    <div class="table-wrap">
-      <div class="table-title">All Certifications</div>
-      <div id="records"><div class="empty">Loading accreditation record…</div></div>
-    </div>
+  <section class="message" id="loading" role="status">Checking verification record…</section>
+  <section class="message error" id="verifyError" role="alert" hidden>
+    <h1>Verification unavailable</h1><p id="errorText">Unable to load this record.</p>
+    <button id="retry" class="text-button" type="button">Try again</button>
   </section>
-  <div id="verifyError" class="error-box hidden"></div>
+  <div id="verifyApp" hidden>
+    <section class="identity-card" aria-label="Verified workforce record">
+      <div class="identity-top"><span class="eyebrow">Rapid Response workforce</span><span class="live-badge">Live record</span></div>
+      <div class="identity-main">
+        <div id="photoWrap" class="photo-wrap"><span class="photo-placeholder">Photo<br>unavailable</span></div>
+        <div class="identity-info">
+          <h1 id="personName"></h1>
+          <p id="organisation" class="employer"></p>
+          <span id="companyStatus" class="company-status"></span>
+        </div>
+      </div>
+      <div class="identity-footer">
+        <span id="employeeNo" hidden></span>
+        <span id="checkedAt"></span>
+        <button id="refresh" class="refresh" type="button">Refresh</button>
+      </div>
+    </section>
+    <section class="accreditations" aria-label="Accreditations">
+      <div class="section-heading"><h2>Accreditations</h2><span id="recordCount" class="record-count" aria-live="polite"></span></div>
+      <div class="filter-row" id="filters" aria-label="Filter accreditation status">
+        <button type="button" data-filter="all" aria-pressed="true">All <strong id="countAll">0</strong></button>
+        <button type="button" data-filter="valid" aria-pressed="false">Valid <strong id="countValid">0</strong></button>
+        <button type="button" data-filter="expiring" aria-pressed="false">Expiring <strong id="countExpiring">0</strong></button>
+        <button type="button" data-filter="expired" aria-pressed="false">Expired <strong id="countExpired">0</strong></button>
+      </div>
+      <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search accreditations" aria-label="Search accreditations"></label>
+      <div id="records" class="records"></div>
+    </section>
+    <footer>Rapid Response Training Academy · Accreditation verification</footer>
+  </div>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-<script>
-const verifyBrandLogo=document.getElementById('verifyBrandLogo');if(window.RRPortalAssets?.telecoms)verifyBrandLogo.src=window.RRPortalAssets.telecoms;
-const db={rpc:async function(name,args){const r=await fetch('https://qgbpotjqggeodxqcwkgj.supabase.co/rest/v1/rpc/'+name,{method:'POST',headers:{'Content-Type':'application/json','apikey':'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFnYnBvdGpxZ2dlb2R4cWN3a2dqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg5NDMxMDYsImV4cCI6MjEwNDUxOTEwNn0.h2XT1YQNXQNbPRxTvKvtH7btTpD1_eJpe4iAy8p32c4','Authorization':'Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFnYnBvdGpxZ2dlb2R4cWN3a2dqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODg5NDMxMDYsImV4cCI6MjEwNDUxOTEwNn0.h2XT1YQNXQNbPRxTvKvtH7btTpD1_eJpe4iAy8p32c4'},body:JSON.stringify(args)});const data=await r.json();return r.ok?{data,error:null}:{data:null,error:new Error(data?.message||'Unable to load verification record.')}}};
-const token=new URLSearchParams(location.search).get('t');
-const esc=(v='')=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[c]));
-const fmt=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-GB'):'—';
-const assetBase='https://qgbpotjqggeodxqcwkgj.supabase.co/functions/v1/verification-asset';
-function assetUrl(type,id=''){const u=new URL(assetBase);u.searchParams.set('token',token||'');u.searchParams.set('type',type);if(id!=='')u.searchParams.set('accreditation_id',id);return u.toString()}
-function renderQr(){const el=document.getElementById('qrCode');el.innerHTML='';try{new QRCode(el,{text:location.href,width:102,height:102,correctLevel:QRCode.CorrectLevel.M});}catch(e){el.innerHTML='<span class="muted">QR unavailable</span>'}}
-function loadPhoto(hasPhoto){if(!hasPhoto)return;document.getElementById('photoWrap').innerHTML=`<img class="person-photo" src="${assetUrl('photo')}" alt="Operative photo" onerror="this.parentElement.innerHTML='<div class=&quot;photo-placeholder&quot;>Photo unavailable</div>'">`}
-function fillRoleFilter(p){const sel=document.getElementById('roleFilter');const roles=[p.primary_job_role,p.secondary_job_role].filter(Boolean);sel.innerHTML='<option value="all">All certifications</option>'+roles.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join('')}
-async function loadOnce(){
-  if(!token)throw new Error('This verification link is incomplete.');
-  const include=document.getElementById('showExpired').checked;
-  const {data,error}=await db.rpc('get_public_learner_verification',{p_token:token,p_include_expired:include});
-  if(error)throw error;if(!data?.learner)throw new Error('This verification record could not be found.');
-  const p=data.learner;
-  document.getElementById('personName').textContent=p.full_name||[p.forename,p.surname].filter(Boolean).join(' ')||'Operative';
-  document.getElementById('employeeNo').textContent=p.employee_number||'—';
-  document.getElementById('organisation').textContent=p.organisation||'—';
-  document.getElementById('jobTitle').textContent=p.job_title||'—';
-  document.getElementById('primaryRole').textContent=p.primary_job_role||'—';
-  document.getElementById('secondaryRole').textContent=p.secondary_job_role||'—';
-  const status=(p.account_status||'active');const statusEl=document.getElementById('companyStatus');statusEl.textContent=status.charAt(0).toUpperCase()+status.slice(1);statusEl.className=status==='active'?'status-active':'status-archived';
-  fillRoleFilter(p);loadPhoto(p.has_photo);
-  const rows=data.accreditations||[];
-  document.getElementById('records').innerHTML=rows.length?`<table class="verify-table"><thead><tr><th>Module No</th><th>Module</th><th>Certification Date</th><th>Expires</th><th>Status</th><th>Awarding Body</th><th>Evidence</th></tr></thead><tbody>${rows.map(a=>`<tr><td data-label="Module No"><strong>${esc(a.module_no||a.accreditation_name||'—')}</strong></td><td data-label="Module">${esc(a.module||a.accreditation_name||'—')}</td><td data-label="Certification Date">${fmt(a.issue_date)}</td><td data-label="Expires">${fmt(a.expiry_date)}</td><td data-label="Status" class="status-cell ${esc(a.status)}">${a.status==='valid'?'Valid':a.status==='expiring'?'Expiring':'Expired'}</td><td data-label="Awarding Body">${esc(a.awarding_body||'—')}</td><td data-label="Evidence">${a.has_certificate?`<a class="view-btn" href="${assetUrl('certificate',Number(a.id))}" target="_blank" rel="noopener">View</a>`:'<span class="muted">Not uploaded</span>'}</td></tr>`).join('')}</tbody></table>`:'<div class="empty">No accreditations are currently recorded.</div>';
-  document.getElementById('verifyError').classList.add('hidden');document.getElementById('verifyApp').classList.remove('hidden');
-}
-async function loadWithRetry(){let last;for(let i=0;i<3;i++){try{return await loadOnce()}catch(e){last=e;if(i<2)await new Promise(r=>setTimeout(r,700*(i+1)))}}throw last}
-function showErr(e){const box=document.getElementById('verifyError');box.textContent=e?.message||'Unable to load verification record.';box.classList.remove('hidden')}
-document.getElementById('showExpired').addEventListener('change',()=>loadWithRetry().catch(showErr));
-renderQr();loadWithRetry().catch(showErr);
-</script>
 </body>
 </html>
