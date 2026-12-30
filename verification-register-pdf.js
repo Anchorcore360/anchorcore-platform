@@ -24,21 +24,21 @@
    function newPage(){
      page={commands:[],links:[]};pages.push(page);rectangle(0,0,W,7,color.red);
      if(!image('brand',M,19,115,38)){text(M,34,'RAPID RESPONSE',13,true,color.red);text(M,46,'TRAINING ACADEMY',8,true,color.muted);}
-     text(178,31,'ACCREDITATION REGISTER',15,true);text(178,45,'Field verification | Rapid Response',8,false,color.muted);rule(60);
+     text(178,31,'ACCREDITATION REGISTER',15,true);text(178,45,'Rapid Response | Workforce verification',9,false,color.muted);rule(60);
      const nameLines=lines(report.name,62),employerLines=lines(report.employer,83);
      let lineY=77;for(const value of nameLines){text(M,lineY,value,12,true);lineY+=14;}
      for(const value of employerLines){text(M,lineY,value,9,false,color.muted);lineY+=11;}
-     if(report.employee){text(M,lineY,'Employee: '+report.employee,8,false,color.muted);lineY+=11;}
-     text(M,lineY,'Checked: '+report.checked+' | '+report.rows.length+' accreditation records',8,false,color.muted);lineY+=13;
-     text(M,lineY,'Open current online verification record',9,true,color.red);link(M,lineY-9,191,13,report.qrUrl);lineY+=12;
-     rectangle(M,lineY,RIGHT-M,22,'0.15 0.15 0.19');
-     text(M+6,lineY+14,'QUALIFICATION / AWARDING BODY',8,true,'1 1 1');
-     text(285,lineY+14,'ISSUED',8,true,'1 1 1');text(352,lineY+14,'EXPIRES',8,true,'1 1 1');text(419,lineY+14,'STATUS',8,true,'1 1 1');text(490,lineY+14,'EVIDENCE',8,true,'1 1 1');
+     if(report.employee||report.companyStatus){text(M,lineY,[report.employee?'Employee: '+report.employee:'',report.companyStatus?'Company status: '+report.companyStatus:''].filter(Boolean).join(' | '),8,false,color.muted);lineY+=11;}
+     text(M,lineY,'Checked: '+report.checked+' | '+report.rows.length+' accreditation records',8,false,color.muted);lineY+=14;
+     text(M,lineY,report.filterLabel||'Open current online verification record',9,true,color.red);link(M,lineY-11,220,15,report.filterUrl||report.qrUrl);if(report.downloadUrl){text(455,lineY,'Download PDF',9,true,color.red);link(451,lineY-11,95,15,report.downloadUrl);}lineY+=12;
+     rectangle(M,lineY,RIGHT-M,22,'0.94 0.94 0.95');
+     text(M+6,lineY+14,'QUALIFICATION / AWARDING BODY',8,true,color.ink);
+     text(285,lineY+14,'ISSUED',8,true,color.ink);text(352,lineY+14,'EXPIRES',8,true,color.ink);text(419,lineY+14,'STATUS',8,true,color.ink);text(490,lineY+14,'EVIDENCE',8,true,color.ink);
      top=lineY+22;
    }
    newPage();let stripe=0;
    for(const row of report.rows){
-     const title=lines(row.title,39),body=lines(row.body,45),height=Math.max(36,title.length*11+body.length*9+11);
+     const title=lines(row.title,35),body=lines(row.body,40),height=Math.max(36,title.length*11+body.length*9+11);
      if(top+height>790)newPage();
      if(stripe++%2===1)rectangle(M,top,RIGHT-M,height,'0.96 0.97 0.98');
      const logo=image(row.logo,M+5,top+6,23,23),x=logo?M+34:M+6;let y=top+11;
@@ -46,12 +46,12 @@
      for(const line of body){text(x,y,line,7.5,false,color.muted);y+=9;}
      text(285,top+15,row.issued,8);text(352,top+15,row.expires,8);
      const statusInk=color[String(row.status||'').toLowerCase()]||color.muted;text(419,top+15,row.status,8,true,statusInk);
-     if(row.url){text(490,top+15,'View certificate',8,true,color.red);link(487,top+3,75,25,row.url);}else{text(490,top+15,'Unavailable',8,false,color.muted);}
+     if(row.url){text(490,top+15,'View',9,true,color.red);link(485,top+2,78,30,row.url);}else{text(490,top+15,'Unavailable',8,false,color.muted);}
      top+=height;rule(top);
    }
    if(!report.rows.length)text(M+6,top+20,'No accreditation records found.',9,false,color.muted);
    const pageIds=[];
-   pages.forEach((p,i)=>{page=p;rule(803);text(M,817,'Snapshot only. Follow the live verification link to confirm current status.',7.5,false,color.muted);text(M,829,'Confidential - QR links permit certificate access while the record remains active.',7.5,false,color.muted);text(515,829,(i+1)+' / '+pages.length,7.5,false,color.muted);
+   pages.forEach((p,i)=>{page=p;rule(803);text(M,817,'Snapshot at time shown. Reopen the QR link to check current status.',7.5,false,color.muted);text(M,829,'Confidential - QR links permit certificate access while the record remains active.',7.5,false,color.muted);text(515,829,(i+1)+' / '+pages.length,7.5,false,color.muted);
      const stream=p.commands.join('\n');const content=add('<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream');
      const xobjects=Object.values(imageRefs).map(img=>'/'+img.name+' '+img.id+' 0 R').join(' ');
      pageIds.push(add('<< /Type /Page /Parent '+pageTree+' 0 R /MediaBox [0 0 '+W+' '+H+'] /Resources << /Font << /F1 '+font+' 0 R /F2 '+bold+' 0 R >> /XObject << '+xobjects+' >> >> /Contents '+content+' 0 R /Annots ['+p.links.map(id=>id+' 0 R').join(' ')+'] >>'));
