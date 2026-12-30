@@ -330,8 +330,8 @@ from public.rrta_scorm_certificate_jobs j join public.rrta_scorm_verified_comple
 where j.status='issued';
 revoke all on public.rrta_scorm_profile_certificates from public,anon,authenticated,service_role;
 grant select on public.rrta_scorm_profile_certificates to service_role;
--- Private Academy self-assignment. No provider API, external origins, or
--- certificate mapping. A service-only invoker wrapper delegates to a narrow
+-- Private Academy self-assignment. No provider API or
+-- certificate mapping. Exact origins remain governed by the server-side supplier approval. A service-only invoker wrapper delegates to a narrow
 -- definer routine because service_role cannot insert legacy catalogue rows.
 create function rrta_scorm_private.assign_internal_test(
  p_actor uuid,p_package uuid,p_supplier uuid,p_sha text,p_title text,p_provider text
@@ -354,8 +354,8 @@ begin
   insert into public.online_courses(slug,title,provider,description,scorm_version,launch_url,certificate_mode,self_enrolment,is_test,is_active)
   values('rrta-scorm-pilot-'||p_package::text,p_title||' (internal test)',p_provider,'Private Academy playback test — not a certificate or competency record.','1.2','scorm-mobile-shell.html','none',false,true,true)
   returning id into cid;
-  insert into public.rrta_scorm_publications(course_id,package_id,supplier_id,sha256,enabled,licence_confirmed,test_learner_id,max_attempts)
-  values(cid,p_package,p_supplier,p_sha,true,true,p_actor,3) returning id into pid;
+  insert into public.rrta_scorm_publications(course_id,package_id,supplier_id,sha256,enabled,licence_confirmed,data_sharing_reviewed,test_learner_id,max_attempts)
+  values(cid,p_package,p_supplier,p_sha,true,true,true,p_actor,3) returning id into pid;
  else
   select * into current_pub from public.rrta_scorm_publications p where p.course_id=cid and p.enabled;
   if not found or current_pub.package_id<>p_package or current_pub.supplier_id<>p_supplier or current_pub.sha256<>p_sha

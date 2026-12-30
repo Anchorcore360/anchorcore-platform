@@ -155,3 +155,9 @@ test('learner status shows separately verified result only when identity matches
  const r=await status();assert.equal(r.attempt.verified,true);assert.equal(r.attempt.certificate_status,'issued');
  verified={...verified,learner_id:OTHER};await rejects(status(),'invalid_verification_response');
 });
+
+
+test('private-only release refuses general learner assignments',async()=>{
+  const rt=learnerRuntime({privateTestOnly:true,store:{load:async()=>assert.fail('must not load')},publications:{getActive:async()=>assert.fail('must not publish')}});
+  await rejects(rt.launch({auth:auth(),assignmentId:ASSIGNMENT}),'publication_not_approved');
+});

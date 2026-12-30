@@ -11,13 +11,13 @@ const SHA=/^[a-f0-9]{64}$/;
 const HTML=/\.(?:html?|xhtml)$/i;
 const hash=t=>createHash('sha256').update(t).digest('hex');
 const fail=(status,code)=>{throw new LearnerError(status,code);};
-export function learnerContent({store,publications,contentStore,appOrigin,sandboxOrigin,now=()=>Date.now()}){
+export function learnerContent({store,publications,contentStore,appOrigin,sandboxOrigin,privateTestOnly=false,now=()=>Date.now()}){
   const app=normaliseOrigin(appOrigin),sandbox=normaliseOrigin(sandboxOrigin);
   if(new URL(app).hostname===new URL(sandbox).hostname)fail(500,'isolated_content_origin_required');
   async function context(token){
     if(!TOKEN.test(token||''))fail(404,'content_unavailable');
     const record=await store.loadByContentHash(hash(token));
-    if(!record||record.closed||record.session?.ended||record.session?.expiresAt<=now()||!SHA.test(record.sha256||'')||record.session?.contentHash!==hash(token))fail(404,'content_unavailable');
+    if(!record||(privateTestOnly&&!record.testCourse)||record.closed||record.session?.ended||record.session?.expiresAt<=now()||!SHA.test(record.sha256||'')||record.session?.contentHash!==hash(token))fail(404,'content_unavailable');
     const p=requirePublication(await publications.getActive(record.courseId),record.courseId,record.testCourse?record.userId:null);
     if(p.id!==record.publicationId||p.sha256!==record.sha256)fail(404,'content_unavailable');
     const index=await contentStore.get(p.sha256+'/__index.json',{type:'json'});

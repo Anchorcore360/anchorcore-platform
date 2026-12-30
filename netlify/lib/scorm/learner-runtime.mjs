@@ -2,6 +2,7 @@
 // course records are written here. Production adapters must implement atomic CAS.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { validateSnapshot, finaliseAttempt, addTimespan } from './runtime12.mjs';
+import { tryNormaliseOrigin } from './origins.mjs';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHA = /^[a-f0-9]{64}$/;
@@ -39,7 +40,7 @@ export function requirePublication(p, courseId, testUserId = null) {
   const privateTest=!!p?.test_learner_id;
   if (!p || p.course_id !== courseId || !UUID.test(p.id || '') || !UUID.test(p.package_id || '') ||
       !SHA.test(p.sha256 || '') || p.enabled !== true || p.archived === true ||
-      p.licence_confirmed !== true || (privateTest ? (!UUID.test(testUserId||'')||p.test_learner_id!==testUserId||p.supplier_suspended===true||!Array.isArray(p.allowed_origins)||p.allowed_origins.length!==0) : (testUserId!==null||p.data_sharing_reviewed!==true||p.desktop_playback_verified!==true||p.android_playback_verified!==true||p.reporting_verified!==true||p.supplier_approved!==true))) deny(423, 'publication_not_approved');
+      p.licence_confirmed !== true || (privateTest ? (!UUID.test(testUserId||'')||p.test_learner_id!==testUserId||p.supplier_suspended===true||p.supplier_approved!==true||p.data_sharing_reviewed!==true||!Array.isArray(p.allowed_origins)||p.allowed_origins.some(o=>tryNormaliseOrigin(o)!==o)) : (testUserId!==null||p.data_sharing_reviewed!==true||p.desktop_playback_verified!==true||p.android_playback_verified!==true||p.reporting_verified!==true||p.supplier_approved!==true))) deny(423, 'publication_not_approved');
   // Mastery score is defined by the immutable published version, not the client.
   if (p.mastery_score != null && p.mastery_score !== '' &&
       (typeof p.mastery_score !== 'number' || !Number.isFinite(p.mastery_score) || p.mastery_score < 0 || p.mastery_score > 100)) {
@@ -72,9 +73,10 @@ const summary = (record, publication) => ({
 // compareAndSwap(assignmentId, expectedRevision, next) => boolean; null revision means
 // insert only if absent; update must compare revision atomically. The adapter must
 // protect these records from direct learner writes and preserve audit history.
-export function learnerRuntime({ store, publications, verification, now = () => Date.now() }) {
+export function learnerRuntime({ store, publications, verification, privateTestOnly = false, now = () => Date.now() }) {
   async function context(auth, assignmentId) {
     const subject = await authorizeAssignment({ auth, assignmentId });
+    if(privateTestOnly&&!subject.testCourse)deny(423,'publication_not_approved');
     const publication = requirePublication(await publications.getActive(subject.courseId), subject.courseId, subject.testCourse?subject.userId:null);
     return { subject, publication };
   }

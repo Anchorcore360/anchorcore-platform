@@ -20,11 +20,14 @@ export default async req=>{
   const supabaseUrl=process.env.RRTA_SCORM_SUPABASE_URL,publishableKey=process.env.RRTA_SCORM_SUPABASE_PUBLISHABLE_KEY,secretKey=process.env.RRTA_SCORM_STORAGE_SECRET;
   if(!supabaseUrl||!publishableKey||!secretKey)return unavailable(503);
   const persistence=learnerPersistence({supabaseUrl,secretKey,lookupGovernance:learnerGovernance(drizzleRepo())});
-  const runtime=learnerRuntime(persistence);
-  const content=learnerContent({...persistence,appOrigin,sandboxOrigin,contentStore:getStore({name:'scorm-pilot-content',consistency:'strong'})});
+  // General assignments and certificate/manager endpoints remain disabled during private test.
+  const privateTestOnly=process.env.RRTA_SCORM_GENERAL_RELEASE!=='true';
+  const runtime=learnerRuntime({...persistence,privateTestOnly});
+  const content=learnerContent({...persistence,privateTestOnly,appOrigin,sandboxOrigin,contentStore:getStore({name:'scorm-pilot-content',consistency:'strong'})});
   const storage=process.env.RRTA_SCORM_CERTIFICATE_BUCKET==='rrta-scorm-certificates'?profileCertificateStorage({supabaseUrl,secretKey,bucket:process.env.RRTA_SCORM_CERTIFICATE_BUCKET}):undefined;
   const profileDocuments=profileCertificates({repository:persistence.verification,storage});
-  return await learnerHandler({enabled:true,appOrigin,sandboxOrigin,runtime,content,profileDocuments,managerReport:args=>managerVerification({...args,verification:persistence.verification}),makeAuth:request=>createLearnerAuth({request,supabaseUrl,publishableKey})})(req);
+  return await learnerHandler({enabled:true,privateTestOnly,appOrigin,sandboxOrigin,runtime,content,profileDocuments,managerReport:args=>managerVerification({...args,verification:persistence.verification}),makeAuth:request=>createLearnerAuth({request,supabaseUrl,publishableKey})})(req);
  }catch(_){return unavailable(503);}
 };
 export const config={path:['/api/scorm/learner/status','/api/scorm/learner/launch','/api/scorm/learner/commit','/api/scorm/learner/manager-report','/api/scorm/learner/certificate-list','/api/scorm/learner/certificate-open','/api/scorm/learner/content/*']};
+

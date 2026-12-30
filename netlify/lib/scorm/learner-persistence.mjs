@@ -60,7 +60,7 @@ export function learnerPersistence({supabaseUrl,secretKey,lookupGovernance,fetch
         data_sharing_reviewed:row.data_sharing_reviewed===true&&validGovernance&&governance.data_sharing_reviewed===true,
         supplier_approved:validGovernance&&governance.supplier_approved===true,
         supplier_suspended:!validGovernance||governance.supplier_suspended===true,
-        allowed_origins:validGovernance&&!row.test_learner_id?governance.allowed_origins||[]:[]};
+        allowed_origins:validGovernance&&governance.supplier_approved===true?governance.allowed_origins||[]:[]};
     }
   };
   // Verification remains server-only. The SQL draft returns bigint IDs

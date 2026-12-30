@@ -13,7 +13,7 @@ async function body(req){
  for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit){await reader.cancel();fail(413,'message_too_large');}chunks.push(Buffer.from(value));}
  try{return JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch(_){fail(400,'invalid_request');}
 }
-export function learnerHandler({enabled=false,appOrigin,sandboxOrigin,runtime,content,makeAuth,managerReport,profileDocuments}){
+export function learnerHandler({enabled=false,appOrigin,sandboxOrigin,runtime,content,makeAuth,managerReport,profileDocuments,privateTestOnly=false}){
  return async req=>{
   try{
    const url=new URL(req.url);if(!enabled)fail(404,'not_found');
@@ -32,6 +32,7 @@ export function learnerHandler({enabled=false,appOrigin,sandboxOrigin,runtime,co
    if(!input||Array.isArray(input)||typeof input!=='object')fail(400,'invalid_request');
    const common={auth,assignmentId:input.assignment_id};
    const type=url.pathname.slice(API.length);
+   if(privateTestOnly&&['manager-report','certificate-list','certificate-open'].includes(type))fail(404,'not_found');
    if(type==='certificate-list'||type==='certificate-open'){
     if(!profileDocuments)fail(404,'not_found');
     const args={auth,profileId:input.profile_id};
@@ -47,3 +48,4 @@ export function learnerHandler({enabled=false,appOrigin,sandboxOrigin,runtime,co
   }catch(e){return json(e instanceof LearnerError?e.status:503,{error:e instanceof LearnerError?e.code:'learner_service_unavailable'});}
  };
 }
+

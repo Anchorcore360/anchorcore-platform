@@ -64,7 +64,7 @@ function card(p){
   var archive=el('button',{class:'secondary',text:p.archived?'Restore':'Archive',onclick:async function(){if(!p.archived&&!confirm('Archive this staged package? It is hidden from the active list and cannot be piloted until restored. Nothing is deleted.'))return;archive.disabled=true;try{await api('POST','/api/scorm/manage/package/archive',{package:p.package,archived:!p.archived});load()}catch(e){say(box,e.message,true);archive.disabled=false}}});
   var pilot=el('button',{text:'Open secure pilot',onclick:function(){location.href='scorm-pilot.html?package='+encodeURIComponent(p.package)}});if(p.archived||p.validation_status!=='validated')pilot.disabled=true;
   var internalTest=el('button',{class:'secondary',text:'Assign to myself (internal test)',onclick:async function(){
-    if(!confirm('Create a private test assignment for your Academy account? This does not certify anyone or publish the course to other staff. External origins are blocked.'))return;
+    if(!confirm('Create a private test assignment for your Academy account? This does not certify anyone or publish the course to other staff. Only existing approved supplier origins are allowed; the supplier sees a pseudonymous test learner.'))return;
     internalTest.disabled=true;
     try{await api('POST','/api/scorm/internal/test',{package:p.package,confirm:'ASSIGN TEST'});alert('Private test assigned. Open My Online Learning in the updated app.');}
     catch(e){alert(e.message);}finally{internalTest.disabled=false;}
