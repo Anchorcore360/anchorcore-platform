@@ -158,6 +158,18 @@ test('learner status shows separately verified result only when identity matches
 
 
 test('private-only release refuses general learner assignments',async()=>{
-  const rt=learnerRuntime({privateTestOnly:true,store:{load:async()=>assert.fail('must not load')},publications:{getActive:async()=>assert.fail('must not publish')}});
+  const rt=learnerRuntime({privateTestOnly:true,store:{load:async()=>assert.fail('must not load')},publications:{getActive:async()=>publication}});
   await rejects(rt.launch({auth:auth(),assignmentId:ASSIGNMENT}),'publication_not_approved');
+});
+
+test('shared workspace trials allow assigned learners but never official certificate eligibility',async()=>{
+ const s=setup({getAssignmentVerification:async()=>{throw Error('trial must not access official verification');}});
+ s.setPub({...publication,workspace_trial:true,desktop_playback_verified:false,android_playback_verified:false,reporting_verified:false,allowed_origins:[]});
+ const launched=await s.launch();
+ assert.equal(launched.attempt.certificate_eligible,false);
+ assert.equal((await s.store.load(ASSIGNMENT)).testCourse,true);
+ await rejects(s.status({auth:auth({user:OTHER})}),'assignment_not_found');
+ assert.equal((await s.status()).attempt.verified,false);
+ assert.throws(()=>requirePublication({...publication,workspace_trial:true,allowed_origins:[],supplier_approved:false},COURSE,USER));
+ assert.throws(()=>requirePublication({...publication,workspace_trial:true,allowed_origins:[],test_learner_id:OTHER},COURSE,USER));
 });

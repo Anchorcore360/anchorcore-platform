@@ -37,10 +37,11 @@ export async function authorizeAssignment({ auth, assignmentId }) {
 }
 
 export function requirePublication(p, courseId, testUserId = null) {
-  const privateTest=!!p?.test_learner_id;
+  const privateTest=!!p?.test_learner_id, workspaceTrial=p?.workspace_trial===true;
+  if(workspaceTrial&&(privateTest||!UUID.test(testUserId||'')))deny(423,'publication_not_approved');
   if (!p || p.course_id !== courseId || !UUID.test(p.id || '') || !UUID.test(p.package_id || '') ||
       !SHA.test(p.sha256 || '') || p.enabled !== true || p.archived === true ||
-      p.licence_confirmed !== true || (privateTest ? (!UUID.test(testUserId||'')||p.test_learner_id!==testUserId||p.supplier_suspended===true||p.supplier_approved!==true||p.data_sharing_reviewed!==true||!Array.isArray(p.allowed_origins)||p.allowed_origins.some(o=>tryNormaliseOrigin(o)!==o)) : (testUserId!==null||p.data_sharing_reviewed!==true||p.desktop_playback_verified!==true||p.android_playback_verified!==true||p.reporting_verified!==true||p.supplier_approved!==true))) deny(423, 'publication_not_approved');
+      p.licence_confirmed !== true || (privateTest || workspaceTrial ? (!UUID.test(testUserId||'')||(!workspaceTrial&&p.test_learner_id!==testUserId)||p.supplier_suspended===true||p.supplier_approved!==true||p.data_sharing_reviewed!==true||!Array.isArray(p.allowed_origins)||p.allowed_origins.some(o=>tryNormaliseOrigin(o)!==o)) : (testUserId!==null||p.data_sharing_reviewed!==true||p.desktop_playback_verified!==true||p.android_playback_verified!==true||p.reporting_verified!==true||p.supplier_approved!==true))) deny(423, 'publication_not_approved');
   // Mastery score is defined by the immutable published version, not the client.
   if (p.mastery_score != null && p.mastery_score !== '' &&
       (typeof p.mastery_score !== 'number' || !Number.isFinite(p.mastery_score) || p.mastery_score < 0 || p.mastery_score > 100)) {
@@ -76,8 +77,10 @@ const summary = (record, publication) => ({
 export function learnerRuntime({ store, publications, verification, privateTestOnly = false, now = () => Date.now() }) {
   async function context(auth, assignmentId) {
     const subject = await authorizeAssignment({ auth, assignmentId });
+    const candidate=await publications.getActive(subject.courseId);
+    if(candidate?.workspace_trial===true)subject.testCourse=true; // bounded trial storage, never verified certificate eligibility
     if(privateTestOnly&&!subject.testCourse)deny(423,'publication_not_approved');
-    const publication = requirePublication(await publications.getActive(subject.courseId), subject.courseId, subject.testCourse?subject.userId:null);
+    const publication = requirePublication(candidate, subject.courseId, subject.testCourse?subject.userId:null);
     return { subject, publication };
   }
   async function launch({ auth, assignmentId, mode = 'resume', previousAttemptId }) {
