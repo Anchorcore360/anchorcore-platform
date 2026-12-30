@@ -18,7 +18,7 @@ test('QR verification remains scoped to the existing token and preserves UUID ce
  assert.equal(f.requests.length,1);assert.deepEqual(f.requests[0].body,{p_token:'fixture-qr',p_include_expired:true});
  const records=f.get('records').innerHTML;
  assert.match(records,/View certificate/);assert.match(records,/accreditation_id=8b58e000-1234-4abc-ac88-123456789000/);
- assert.match(records,/token=fixture-qr/);assert.match(records,/No certificate attached/);assert.match(records,/Status unavailable/);
+ assert.match(records,/token=fixture-qr/);assert.match(records,/No evidence available/);assert.match(records,/Status unavailable/);
  assert.match(records,/&lt;img onerror=alert\(1\)&gt;/);assert(!records.includes('<img onerror=alert(1)>'));
  assert.equal(f.get('verifyApp').hidden,false);assert.equal(f.get('countExpired').textContent,1);
 });
@@ -33,8 +33,17 @@ test('missing and rejected verification tokens never expose an identity record',
  const noToken=fixture('');await noToken.settle();assert.equal(noToken.requests.length,0);assert.equal(noToken.get('verifyApp').hidden,true);assert.equal(noToken.get('verifyError').hidden,false);
  const denied=fixture('?t=denied',{ok:false});await denied.settle();assert.equal(denied.get('verifyApp').hidden,true);assert.equal(denied.get('verifyError').hidden,false);
 });
-test('mobile page uses cards rather than overflowing tables and protects QR referrers',()=>{
- assert(!html.includes('verify-table'));assert(css.includes('.records{display:grid;grid-template-columns:1fr'));
+test('mobile page uses a compact continuous register and protects QR referrers',()=>{
+ assert(!html.includes('verify-table'));assert(css.includes('.register-row{display:grid'));assert(css.includes('.records{display:block'));assert(html.includes('id="downloadPdf"'));
  assert(html.includes('name="referrer" content="no-referrer"'));assert(html.includes('noindex,nofollow,noarchive'));
  assert(source.includes('rel="noopener noreferrer"'));assert(!source.includes('createSignedUrl'));
+});
+
+test('PDF includes per-record URI links and a link to live verification with repeating page headers',()=>{
+ const {makePdf}=require('../verification-register-pdf.js');
+ const rows=Array.from({length:29},(_,i)=>({title:'Sample qualification '+i,body:'Smart Awards',issued:'12 Jan 2024',expires:'12 Jan 2027',status:'Valid',url:'https://example.test/verify?certificate='+i}));
+ const bytes=makePdf({name:'Sample Operative',employer:'Rapid Response',employee:'123',checked:'30 Dec 2026',qrUrl:'https://example.test/verify?t=test',rows});
+ const out=Buffer.from(bytes).toString('ascii');
+ assert(out.startsWith('%PDF-1.4'));
+ assert.match(out,/\/Subtype \/Link/);assert.match(out,/certificate=28/);assert.match(out,/\/Count [2-9]/);
 });

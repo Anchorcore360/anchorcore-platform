@@ -38,3 +38,26 @@ footer{font-size:11px;color:var(--muted);text-align:center;margin-top:22px;paddi
 @media(min-width:720px){.records{grid-template-columns:repeat(2,minmax(0,1fr))}.identity-card{padding:22px}.photo-wrap{width:104px;height:116px;flex-basis:104px}.filter-row{max-width:540px}.search{max-width:540px}.brand-inner{padding-block:14px}}
 @media(max-width:420px){.brand-inner{padding:9px 13px}.brand-logo{width:130px;height:48px}.verify-shell{padding:12px 12px 20px}.identity-card{padding:13px}.photo-wrap{width:80px;height:90px;flex-basis:80px}.identity-main{gap:12px}.record-card{padding:12px}.filter-row{gap:5px}.filter-row button{font-size:11px;column-gap:4px}.filter-row strong{font-size:13px}}
 @media(max-width:330px){.filter-row{grid-template-columns:repeat(2,minmax(0,1fr))}.record-head{flex-wrap:wrap}.status-pill{margin-left:auto}}
+
+/* Auditor's printable-style continuous register, not a collection of cards. */
+.section-heading{align-items:center;margin:20px 0 10px}.section-heading h2{font-size:20px}
+.pdf-button{min-height:44px;padding:9px 13px;border:1px solid #8c1028;border-radius:8px;background:#ab1730;color:#fff;white-space:nowrap;font-size:13px;font-weight:800}
+.pdf-button:disabled{opacity:.6}
+.register-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 10px;background:#28272e;color:#fff;border-radius:9px 9px 0 0;font-size:11px;font-weight:750}
+.register-heading .record-count{color:#e8e6e9;font-size:11px}
+.records{display:block;background:#fff;border:1px solid var(--line);border-top:0;border-radius:0 0 9px 9px;overflow:hidden}
+.register-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;align-items:start;padding:10px 11px;border-bottom:1px solid var(--line);min-width:0}
+.register-row:last-child{border-bottom:0}.register-row:nth-child(even){background:#f9fafb}
+.register-title{display:flex;align-items:center;gap:8px;min-width:0}
+.register-logo{width:29px;height:29px;object-fit:contain;flex:0 0 29px;border-radius:4px}
+.register-title-text{min-width:0}.register-title .record-title{font-size:13.5px;line-height:1.25}.register-title .module-code{font-size:10px;margin:0 0 2px}
+.register-award{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.25;overflow-wrap:anywhere}
+.register-status{justify-self:end;margin-top:1px}.register-status.status-pill{font-size:10px;padding:4px 6px}
+.register-meta{display:flex;flex-wrap:wrap;gap:4px 11px;align-items:center;grid-column:1 / 2;margin-top:4px;color:var(--muted);font-size:11px}
+.register-meta strong{font-size:11px;color:var(--ink);font-weight:750;white-space:nowrap}
+.register-link{grid-column:2;grid-row:2;align-self:center;justify-self:end;display:inline-flex;align-items:center;min-height:36px;color:#9b1730;font-size:12px;font-weight:800;text-decoration:none;white-space:nowrap;padding:3px 0}
+.register-link:hover{text-decoration:underline}.register-no-evidence{font-size:10px;color:var(--muted);grid-column:2;grid-row:2;text-align:right;align-self:center}
+.register-note{font-size:11px;color:var(--muted);margin:9px 2px 0}
+@media(min-width:720px){.register-row{grid-template-columns:minmax(0,1.8fr) minmax(0,1.1fr) 90px 106px;align-items:center;padding:10px 14px;gap:12px}.register-title{grid-column:1;grid-row:1}.register-meta{grid-column:2;grid-row:1;margin:0;display:grid;grid-template-columns:1fr 1fr;gap:10px}.register-status{grid-column:3;grid-row:1;justify-self:start}.register-link,.register-no-evidence{grid-column:4;grid-row:1}.register-title .record-title{font-size:14px}.register-heading{padding:10px 14px}}
+@media(max-width:360px){.section-heading h2{font-size:18px}.pdf-button{padding:8px 10px;font-size:12px}.register-title .record-title{font-size:13px}.register-meta{font-size:10px;gap:3px 7px}.register-meta strong{font-size:10px}.register-link{font-size:11px}}
+@media print{.filter-row,.search,.pdf-button,.refresh,.register-note,.brand-label{display:none!important}body,.verify-shell{background:white}.identity-card{background:#fff;color:#111;box-shadow:none;border:1px solid #ccc}.identity-card *{color:#111!important}.register-row{break-inside:avoid}.brand-bar{background:#fff}.records{overflow:visible}.verify-shell{max-width:none;padding:0}.brand-inner{padding:0 0 10px}}

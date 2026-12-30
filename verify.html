@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="verify.css">
 <script src="assets/portal-logo-telecoms.js" defer></script>
 <script src="qualification-scheme-logo-assets.js" defer></script>
+<script src="verification-register-pdf.js" defer></script>
 <script src="verify.js" defer></script>
 </head>
 <body>
@@ -43,7 +44,7 @@
       </div>
     </section>
     <section class="accreditations" aria-label="Accreditations">
-      <div class="section-heading"><h2>Accreditations</h2><span id="recordCount" class="record-count" aria-live="polite"></span></div>
+      <div class="section-heading"><h2>Accreditation register</h2><button type="button" id="downloadPdf" class="pdf-button">Download PDF</button></div>
       <div class="filter-row" id="filters" aria-label="Filter accreditation status">
         <button type="button" data-filter="all" aria-pressed="true">All <strong id="countAll">0</strong></button>
         <button type="button" data-filter="valid" aria-pressed="false">Valid <strong id="countValid">0</strong></button>
@@ -51,7 +52,9 @@
         <button type="button" data-filter="expired" aria-pressed="false">Expired <strong id="countExpired">0</strong></button>
       </div>
       <label class="search"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="Search accreditations" aria-label="Search accreditations"></label>
+      <div class="register-heading"><span>Qualification / awarding body</span><span id="recordCount" class="record-count" aria-live="polite"></span></div>
       <div id="records" class="records"></div>
+      <p class="register-note">PDF links require a valid QR record. Treat the downloaded register as confidential.</p>
     </section>
     <footer>Rapid Response Training Academy · Accreditation verification</footer>
   </div>
