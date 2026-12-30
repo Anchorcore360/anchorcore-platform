@@ -1,0 +1,17 @@
+(()=>{'use strict';
+const AUDIENCES=[['everyone','Everyone'],['staff','RRT staff'],['subcontractors','Subcontractors'],['managers','Managers and supervisors'],['contract','Contract'],['role','Job role']];
+const CONTRACTS=[['quickline','Quickline'],['its','ITS'],['cityfibre','CityFibre']];
+function validateAnnouncement(input){const title=String(input.title||'').trim(),body=String(input.body||'').trim(),audience=input.audience,value=String(input.audience_value||'');if(!title||title.length>120||!body||body.length>4000)throw Error('Enter a title (up to 120 characters) and message (up to 4000).');if(!AUDIENCES.some(a=>a[0]===audience))throw Error('Choose an audience.');if(audience==='contract'&&!CONTRACTS.some(a=>a[0]===value)||audience==='role'&&!/^\d+$/.test(value))throw Error('Choose a contract or job role.');return {title,body,audience,audience_value:['role','contract'].includes(audience)?value:'',pinned:input.pinned===true};}
+function checked(r){if(r.error)throw r.error;return r.data||[];}
+async function receivedAnnouncements(client,uid,limit=1000){const r=checked(await client.from('academy_announcement_recipients').select('announcement_id,read_at,academy_announcements(id,title,body,pinned,published_at)').eq('user_id',uid).order('announcement_id').range(0,limit-1));return r.filter(x=>x.academy_announcements).map(x=>({...x.academy_announcements,read_at:x.read_at})).sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.published_at.localeCompare(a.published_at));}
+async function ownUnread(client,uid){const r=await client.from('academy_announcement_recipients').select('announcement_id',{count:'exact',head:true}).eq('user_id',uid).is('read_at',null);if(r.error)throw r.error;return r.count||0;}
+async function publishedAnnouncements(client,limit=100){return checked(await client.from('academy_announcements').select('id,title,body,pinned,published_at,audience,audience_value').order('published_at',{ascending:false}).limit(limit));}
+async function receipts(client,id){return checked(await client.from('academy_announcement_recipients').select('user_id,recipient_name,read_at').eq('announcement_id',id).order('recipient_name').limit(1000));}
+async function publishAnnouncement(client,input){checked(await client.from('academy_announcements').insert(validateAnnouncement(input)));}
+async function markAnnouncement(client,uid,id){checked(await client.from('academy_announcement_recipients').update({read_at:new Date().toISOString()}).eq('user_id',uid).eq('announcement_id',id).is('read_at',null));}
+async function roles(client){return checked(await client.from('job_roles').select('id,name').eq('active',true).order('name'));}
+function announcementAlert(unread){return unread>0?[{key:'announcements',title:unread+' unread Academy announcement'+(unread===1?'':'s'),detail:'Read updates from RRTA',kind:'announcement',severity:'info',target:'announcements',liveUnread:true,weight:unread}]:[];}
+function audienceLabel(x,roleList=[]){const label=AUDIENCES.find(a=>a[0]===x.audience)?.[1]||x.audience;if(x.audience==='contract')return CONTRACTS.find(a=>a[0]===x.audience_value)?.[1]||label;if(x.audience==='role')return roleList.find(a=>String(a.id)===x.audience_value)?.name||'Job role #'+x.audience_value;return label;}
+window.RRTAAnnouncements={AUDIENCES,CONTRACTS,validateAnnouncement,receivedAnnouncements,ownUnread,publishedAnnouncements,receipts,publishAnnouncement,markAnnouncement,roles,announcementAlert,audienceLabel};
+
+})();
