@@ -175,6 +175,21 @@ async function loadOwnCompliance(db,uid){
   return {...row,roles:row.roles.map(r=>({...r,contractBrands:brands.get(String(r.id))||[]}))};
 }
 async function loadTeamDashboard(db,uid,groupCoverage=false){return snapshot(db,uid,'team',groupCoverage);}
+async function loadTeamGroupWorkspace(db,uid){
+  await assertSession(db,uid);
+  const [result,ref]=await Promise.all([
+    db.rpc('rrta_mobile_workforce_snapshot',{p_scope:'team'}),
+    Promise.resolve(db.rpc('rrta_manager_group_role_reference')).catch(()=>({error:true}))
+  ]);
+  if(result.error)throw result.error;
+  await assertSession(db,uid);
+  const rows=snapshotToRows(result.data,'team',true);
+  if(rows.some(r=>!r.isTeam||r.profileId===uid))throw new Error('Invalid team scope');
+  const reference=!ref.error&&Array.isArray(ref.data?.roles)&&Array.isArray(ref.data?.items)&&Array.isArray(ref.data?.requirements)?ref.data:null;
+  const allowed=new Set(rows.map(r=>r.id));
+  const workingGroups=require('./WorkingGroupsData');
+  return {rows,roles:reference?.roles||[],roleReferenceAvailable:!!reference,evaluateRole:(id,members)=>workingGroups.coverageForRole((members||[]).filter(r=>allowed.has(r.id)),id,reference,result.data.accreditations)};
+}
 async function loadWorkforceDirectory(db,uid){return snapshot(db,uid,'all');}
 async function loadUpcomingBooking(db,uid){
   await assertSession(db,uid);
@@ -185,10 +200,11 @@ async function loadUpcomingBooking(db,uid){
   await assertSession(db,uid);
   return rows.filter(b=>!['cancelled','canceled','completed'].includes(lower(b.status))).sort((a,b)=>a.start_date.localeCompare(b.start_date))[0]||null;
 }
-module.exports={counts,reportStatus,teamMetrics,loadOwnCompliance,loadTeamDashboard,loadWorkforceDirectory,snapshotToRows,loadUpcomingBooking};
+module.exports={counts,reportStatus,teamMetrics,loadOwnCompliance,loadTeamDashboard,loadTeamGroupWorkspace,loadWorkforceDirectory,snapshotToRows,loadUpcomingBooking};
 
 },'./WorkingGroupsData':function(module,exports,require){
 // Private working groups are presentation-only; membership never grants access.
+const compliance=require('./Phase4Compliance');
 const key=s=>String(s.itemId??'')+'|'+String(s.name||'').trim().toLowerCase();
 const primary=r=>{const p=(r.roles||[]).filter(x=>x.primary===true);return p.length===1?p[0]:null;};
 function members(rows,group){const ids=new Set(group?.member_ids||[]);return (rows||[]).filter(r=>r.isTeam===true&&ids.has(String(r.id)));}
@@ -200,9 +216,26 @@ function coverage(rows){
  const covered=items.filter(i=>i.status!=='required').length,total=items.length;
  return {items,covered,total,unknown,percent:total?Math.round(100*covered/total):null};
 }
-async function listGroups(db,uid){const rows=[];for(let offset=0;;offset+=500){const {data,error}=await db.from('manager_working_groups').select('id,name,member_ids,updated_at').eq('owner_id',uid).order('name').order('id').range(offset,offset+499);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<500)return rows;}}
-async function saveGroup(db,uid,group,rows){const name=String(group.name||'').trim();if(!name||name.length>120)throw Error('Enter a group name (1–120 characters).');const selected=new Set(group.member_ids||[]);const member_ids=(rows||[]).filter(r=>r.isTeam===true&&selected.has(String(r.id))).map(r=>String(r.id));const payload={name,member_ids:[...new Set(member_ids)],updated_at:new Date().toISOString()};const q=group.id?db.from('manager_working_groups').update(payload).eq('owner_id',uid).eq('id',group.id):db.from('manager_working_groups').insert({...payload,owner_id:uid});const {data,error}=await q.select('id,name,member_ids,updated_at').single();if(error)throw error;return data;}
+// Evaluate an operational role as a group-only planning scenario. No official role
+// links are changed. Use the same qualification matcher with the selected role's
+// own evidence requirements and the already authorised team accreditation records.
+function coverageForRole(rows,roleId,reference,accreditations){
+ const role=reference?.roles?.find(r=>String(r.id)===String(roleId));
+ if(!role)return {roleName:'Selected role unavailable',unavailable:true,items:[],covered:0,total:0,unknown:0,percent:null};
+ const source=(rows||[]).filter(r=>r.isTeam===true);
+ const personFor=r=>({id:r.profileId||r.id,person_id:r.profileOnly?null:r.id});
+ const people=source.map(personFor),dummy={id:'group-role-reference-only'};
+ const links=[...people,dummy].map(p=>({profile_id:p.id,job_role_id:role.id,is_primary:true}));
+ const engine=compliance({roles:reference.roles,profileRoles:links,items:reference.items,requirements:reference.requirements,accreditations});
+ const states=p=>engine.requirementStates(p,[role.id]).map(s=>({key:s.key,itemId:s.item?.id,name:s.item?.name||'Qualification',expiry:s.held?.expiry_date||null}));
+ const required=states(dummy),scenario=source.map((r,i)=>({...r,roles:[{primary:true,states:required}],groupStates:states(people[i])}));
+ // An empty group still shows the selected role's requirements, all without holders.
+ const result=coverage(scenario.length?scenario:[{id:dummy.id,name:'',roles:[{primary:true,states:required}],groupStates:[]}]);
+ return {...result,unknown:0,roleName:role.name};
+}
+async function listGroups(db,uid){const rows=[];for(let offset=0;;offset+=500){const {data,error}=await db.from('manager_working_groups').select('id,name,member_ids,group_role_id,updated_at').eq('owner_id',uid).order('name').order('id').range(offset,offset+499);if(error)throw error;rows.push(...(data||[]));if(!data||data.length<500)return rows;}}
+async function saveGroup(db,uid,group,rows){const name=String(group.name||'').trim();if(!name||name.length>120)throw Error('Enter a group name (1–120 characters).');const selected=new Set(group.member_ids||[]);const member_ids=(rows||[]).filter(r=>r.isTeam===true&&selected.has(String(r.id))).map(r=>String(r.id));const payload={name,group_role_id:group.group_role_id??null,member_ids:[...new Set(member_ids)],updated_at:new Date().toISOString()};const q=group.id?db.from('manager_working_groups').update(payload).eq('owner_id',uid).eq('id',group.id):db.from('manager_working_groups').insert({...payload,owner_id:uid});const {data,error}=await q.select('id,name,member_ids,group_role_id,updated_at').single();if(error)throw error;return data;}
 async function deleteGroup(db,uid,id){const {error}=await db.from('manager_working_groups').delete().eq('owner_id',uid).eq('id',id);if(error)throw error;}
-module.exports={members,coverage,listGroups,saveGroup,deleteGroup};
+module.exports={members,coverage,coverageForRole,listGroups,saveGroup,deleteGroup};
 
-}};const cache={};function require(name){if(!cache[name]){const module={exports:{}};cache[name]=module;modules[name](module,module.exports,require);}return cache[name].exports;}root.RRTAWorkingGroups={...require('./WorkingGroupsData'),loadTeamDashboard:require('./Phase4DashboardData').loadTeamDashboard};})(globalThis);
+}};const cache={};function require(name){if(!cache[name]){const module={exports:{}};cache[name]=module;modules[name](module,module.exports,require);}return cache[name].exports;}root.RRTAWorkingGroups={...require('./WorkingGroupsData'),loadTeamDashboard:require('./Phase4DashboardData').loadTeamDashboard,loadTeamGroupWorkspace:require('./Phase4DashboardData').loadTeamGroupWorkspace};})(globalThis);
