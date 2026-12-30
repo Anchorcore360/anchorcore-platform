@@ -55,7 +55,7 @@ function showCatalogue(){
       const manage=el('button','','Manage');manage.type='button';manage.onclick=()=>openCourseManager(c.title);actions.append(manage);
       const canAssign=cat.assignable(c.raw);
       const open=el('button',canAssign?'':'catalogue-primary','Open course →');open.type='button';open.disabled=!c.raw.launch_url;open.onclick=()=>openCourse(c.raw);actions.append(open);
-      if(canAssign)actions.append(link('Assign →','academy-online-learning.html?view=assign&course='+encodeURIComponent(c.id),true));
+      if(canAssign){actions.append(link('Compliance','learning-matrix.html?view=catalogue&course='+encodeURIComponent(c.id)));actions.append(link('Assign →','academy-online-learning.html?view=assign&course='+encodeURIComponent(c.id),true));}
     }
     body.append(providerline,title,desc,meta,actions);article.append(art,body);grid.append(article)
   }

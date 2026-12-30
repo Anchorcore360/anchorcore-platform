@@ -17,6 +17,7 @@ create table public.rrta_scorm_publications (
  sha256 text not null check (sha256 ~ '^[a-f0-9]{64}$'),
  enabled boolean not null default false,
  test_learner_id uuid references public.profiles(id) on delete restrict,
+ workspace_trial boolean not null default false,
  licence_confirmed boolean not null default false,
  data_sharing_reviewed boolean not null default false,
  desktop_playback_verified boolean not null default false,
@@ -135,12 +136,8 @@ create table public.rrta_scorm_certificate_mappings (
  publication_id uuid primary key references public.rrta_scorm_publications(id) on delete restrict,
  online_course_id uuid not null references public.online_courses(id) on delete restrict,
  catalogue_course_id bigint not null references public.courses(id) on delete restrict,
- -- Optional, Academy-approved link to the separate workforce catalogue. Never
- -- infer equivalence from a title, or use the courses ID as an accreditation ID.
- accreditation_catalog_id bigint references public.accreditation_catalog(id) on delete restrict,
- accreditation_name text,
- check ((accreditation_catalog_id is null) = (accreditation_name is null)),
- check (accreditation_name is null or length(trim(accreditation_name)) between 1 and 250),
+ -- Workforce mapping lives separately in public.online_course_compliance_links,
+ -- configured by the Academy's Course Settings page.
  approved boolean not null default false,
  template_version text not null,
  approved_at timestamptz,
@@ -170,6 +167,8 @@ create table public.rrta_scorm_certificate_jobs (
  certificate_id bigint unique references public.certificates(id) on delete restrict,
  accreditation_catalog_id bigint references public.accreditation_catalog(id) on delete restrict,
  accreditation_name text,
+ compliance_validity_months integer check (compliance_validity_months between 1 and 1200),
+ compliance_link_updated_at timestamptz,
  accreditation_id bigint unique references public.accreditations(id) on delete restrict,
  check ((accreditation_catalog_id is null) = (accreditation_name is null)),
  check ((status='issued' and accreditation_catalog_id is not null) = (accreditation_id is not null)),
@@ -209,22 +208,26 @@ create trigger rrta_scorm_lock_publication before insert or update or delete or 
 on public.rrta_scorm_publications for each statement execute function public.rrta_scorm_lock_config();
 create trigger rrta_scorm_lock_mapping before insert or update or delete or truncate
 on public.rrta_scorm_certificate_mappings for each statement execute function public.rrta_scorm_lock_config();
+-- Requires the separately applied Academy compliance settings migration.
+create trigger rrta_scorm_lock_compliance_link before insert or update or delete or truncate
+on public.online_course_compliance_links for each statement execute function public.rrta_scorm_lock_config();
 
 -- Recheck matching identity/configuration within the insertion transaction.
 -- A uniquely keyed job cannot be duplicated by concurrent workers.
 -- Evidence authentication itself is the separately reviewed provider adapter.
 create function rrta_scorm_private.queue_verified_certificate() returns trigger
-language plpgsql security definer set search_path = '' as $
-declare approved_catalog bigint; approved_name text;
+language plpgsql security definer set search_path = '' as $$
+declare approved_catalog bigint; approved_name text; approved_months integer; link_version timestamptz;
 begin
  if current_setting('role',true) is distinct from 'service_role' then raise exception 'Service role required'; end if;
  perform pg_catalog.pg_advisory_xact_lock(728091437561032::bigint);
- select m.accreditation_catalog_id,m.accreditation_name into approved_catalog,approved_name from public.rrta_scorm_attempt_results a
+ select l.accreditation_catalog_id,l.accreditation_name,l.validity_months,l.updated_at into approved_catalog,approved_name,approved_months,link_version from public.rrta_scorm_attempt_results a
  join public.rrta_scorm_publications p on p.id=a.publication_id
  join public.rrta_scorm_certificate_mappings m on m.publication_id=p.id
  join public.online_course_assignments x on x.id=a.assignment_id
  join public.online_courses o on o.id=x.course_id
  join public.courses c on c.id=m.catalogue_course_id
+ left join public.online_course_compliance_links l on l.course_id=o.id and l.enabled
  where a.attempt_id=new.attempt_id and a.assignment_id=new.assignment_id
  and a.learner_id=new.learner_id and a.course_id=new.online_course_id
  and a.reported_status in ('passed','completed')
@@ -238,11 +241,11 @@ begin
  and m.template_version=new.template_version
  and x.learner_id=a.learner_id and x.course_id=a.course_id
  and o.is_active and not o.is_test and c.active
- and p.test_learner_id is null
+ and p.test_learner_id is null and not p.workspace_trial
  for share of x,o,c;
  if not found then raise exception 'Verified SCORM completion association mismatch'; end if;
- insert into public.rrta_scorm_certificate_jobs(attempt_id,assignment_id,accreditation_catalog_id,accreditation_name)
- values(new.attempt_id,new.assignment_id,approved_catalog,approved_name);
+ insert into public.rrta_scorm_certificate_jobs(attempt_id,assignment_id,accreditation_catalog_id,accreditation_name,compliance_validity_months,compliance_link_updated_at)
+ values(new.attempt_id,new.assignment_id,approved_catalog,approved_name,approved_months,link_version);
  return new;
 end;
 $$;
@@ -264,7 +267,7 @@ create view public.rrta_scorm_verified_read with (security_invoker=true) as
 select v.attempt_id,v.assignment_id,v.learner_id,v.online_course_id,v.publication_id,
  v.catalogue_course_id::text as catalogue_course_id,v.supplier_id,v.provider_record_id,
  v.evidence_sha256,v.verified_score,v.verified_completed_at,v.template_version,j.status as certificate_job,j.certificate_id::text as certificate_id,
- j.accreditation_catalog_id::text as accreditation_catalog_id,j.accreditation_name,j.accreditation_id::text as accreditation_id
+ j.accreditation_catalog_id::text as accreditation_catalog_id,j.accreditation_name,j.compliance_validity_months,j.accreditation_id::text as accreditation_id
 from public.rrta_scorm_verified_completions v join public.rrta_scorm_certificate_jobs j using(attempt_id);
 -- Transactional certificate record linking. No public file URL: a separately
 -- authorized download service must check ownership and issue a short-lived URL.
@@ -281,6 +284,7 @@ declare j public.rrta_scorm_certificate_jobs%rowtype;
  workforce_id uuid;
  accreditation_path text;
  accreditation_row bigint;
+ accreditation_expiry date;
  existing_count integer;
  catalogue_code text;
  catalogue_description text;
@@ -309,12 +313,15 @@ begin
  join public.online_course_assignments x on x.id=v.assignment_id
  join public.online_courses o on o.id=x.course_id
  join public.courses c on c.id=m.catalogue_course_id
+ left join public.online_course_compliance_links l on l.course_id=o.id and l.enabled
  where p.id=v.publication_id and p.enabled and p.supplier_id=v.supplier_id
  and m.approved and m.online_course_id=v.online_course_id and m.catalogue_course_id=v.catalogue_course_id
  and m.template_version=v.template_version and x.learner_id=v.learner_id and x.course_id=v.online_course_id
- and o.is_active and not o.is_test and c.active and p.test_learner_id is null
- and m.accreditation_catalog_id is not distinct from j.accreditation_catalog_id
- and m.accreditation_name is not distinct from j.accreditation_name
+ and o.is_active and not o.is_test and c.active and p.test_learner_id is null and not p.workspace_trial
+ and l.accreditation_catalog_id is not distinct from j.accreditation_catalog_id
+ and l.accreditation_name is not distinct from j.accreditation_name
+ and l.validity_months is not distinct from j.compliance_validity_months
+ and l.updated_at is not distinct from j.compliance_link_updated_at
  for update of x for share of o,c;
  if not found then raise exception 'Certificate assignment association mismatch'; end if;
  -- Only explicitly Academy-approved mapping can satisfy a workforce qualification.
@@ -330,7 +337,11 @@ begin
   then raise exception 'Full First Aid requires a separately approved practical qualification'; end if;
   if upper(coalesce(catalogue_code,''))='EFAW' and j.accreditation_name <> 'EFAW LMS'
   then raise exception 'Online EFAW evidence must retain its delivery route'; end if;
-  if p_expiry_date is null then raise exception 'Mapped accreditation needs an approved expiry date'; end if;
+  accreditation_expiry := p_expiry_date;
+  if j.compliance_validity_months is not null then
+   accreditation_expiry := least(p_expiry_date,(p_issue_date + pg_catalog.make_interval(months=>j.compliance_validity_months))::date);
+  end if;
+  if accreditation_expiry is null then raise exception 'Mapped accreditation needs an approved expiry date'; end if;
   select p.id into strict workforce_id from public.people p where p.profile_id=v.learner_id;
   accreditation_path := v.learner_id::text||'/online-learning/'||p_attempt_id::text||'/'||p_pdf_sha256||'.pdf';
   if not exists(select 1 from storage.objects s where s.bucket_id='learner-documents' and s.name=accreditation_path)
@@ -344,16 +355,16 @@ begin
   if existing_count>1 then raise exception 'Duplicate accreditation evidence needs Academy review'; end if;
   if existing_count=1 then
    if not exists(select 1 from public.accreditations a where a.id=accreditation_row and a.issue_date=p_issue_date
-      and a.expiry_date is not distinct from p_expiry_date and a.archived_at is null and a.superseded_by is null
+      and a.expiry_date is not distinct from accreditation_expiry and a.archived_at is null and a.superseded_by is null
       and a.status<>'archived' and a.accreditation_name=j.accreditation_name and a.certificate_url is not null and trim(a.certificate_url)<>'')
    then raise exception 'Existing accreditation needs Academy review'; end if;
   else
    insert into public.accreditations(learner_id,person_id,accreditation_catalog_id,accreditation_name,
     awarding_body,certificate_number,issue_date,expiry_date,certificate_url,status)
    values(v.learner_id,workforce_id,j.accreditation_catalog_id,j.accreditation_name,issuer,
-    p_certificate_number,p_issue_date,p_expiry_date,accreditation_path,
-    case when p_expiry_date<current_date then 'expired'
-         when p_expiry_date<=current_date+90 then 'expiring' else 'current' end)
+    p_certificate_number,p_issue_date,accreditation_expiry,accreditation_path,
+    case when accreditation_expiry<current_date then 'expired'
+         when accreditation_expiry<=current_date+90 then 'expiring' else 'current' end)
    returning id into accreditation_row;
   end if;
  end if;

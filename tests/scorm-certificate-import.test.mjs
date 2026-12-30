@@ -46,3 +46,12 @@ test('mapped certificate without expiry fails before storing',async()=>{
  const s=setup({initial:{...job,learner_id:'30000000-0000-4000-8000-000000000001',accreditation_catalog_id:'344',accreditation_name:'COSHH Awareness'},doc:{...document,expiry_date:null}});
  await assert.rejects(s.run(),e=>e.code==='accreditation_mapping_invalid');assert.deepEqual(s.counts(),[1,0,0]);
 });
+
+test('Academy validity can supply a missing renewal date without altering the original certificate metadata',async()=>{
+ const mapped={...job,learner_id:'30000000-0000-4000-8000-000000000001',accreditation_catalog_id:'344',accreditation_name:'COSHH Awareness',compliance_validity_months:36};
+ let issued=0;
+ const storage={putPrivateVerifiedPdf:async x=>({...x,private:true,scan_passed:true}),putPrivateVerifiedAccreditationPdf:async x=>({...x,bucket:'learner-documents',private:true,scan_passed:true})};
+ const run=months=>importVerifiedCertificate({attemptId:attempt,repository:{getCertificateJob:async()=>({...mapped,compliance_validity_months:months}),finalizeCertificate:async data=>{issued++;assert.equal(data.expiry_date,null);return {certificate_job:'issued'};}},supplier:{fetchOfficialCertificate:async()=>({...document,expiry_date:null})},storage,now:()=>Date.parse('2026-01-02T00:00:00Z')});
+ for(const months of [0,1.5,1201,'36'])await assert.rejects(run(months));
+ assert.equal(issued,0);assert.equal((await run(36)).certificate_job,'issued');assert.equal(issued,1);
+});

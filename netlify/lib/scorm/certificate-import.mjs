@@ -24,7 +24,11 @@ export async function importVerifiedCertificate({attemptId,repository,supplier,s
  // downloaded PDFs before serving them and retain only approved supplier bytes.
  if(!(doc.bytes instanceof Uint8Array)||doc.bytes.length<20||doc.bytes.length>10*1024*1024)fail(422,'invalid_certificate_pdf');
  const mapped=job.accreditation_catalog_id!=null;
- if(mapped&&(!/^[1-9][0-9]{0,18}$/.test(job.accreditation_catalog_id)||!UUID.test(job.learner_id||'')||!safeRef(job.accreditation_name)||!doc.expiry_date))fail(409,'accreditation_mapping_invalid');
+ const months=job.compliance_validity_months;
+ if(mapped&&(!/^[1-9][0-9]{0,18}$/.test(job.accreditation_catalog_id)||!UUID.test(job.learner_id||'')||!safeRef(job.accreditation_name)||
+   (months!=null&&(!Number.isInteger(months)||months<1||months>1200))||(!doc.expiry_date&&months==null)))fail(409,'accreditation_mapping_invalid');
+ // Keep the issuer's expiry unchanged in the original certificate record.
+ // The issuance transaction applies the Academy's approved, capped workforce expiry.
  const bytes=Buffer.from(doc.bytes);
  if(!bytes.subarray(0,5).equals(Buffer.from('%PDF-'))||!bytes.subarray(-1024).toString('latin1').includes('%%EOF'))fail(422,'invalid_certificate_pdf');
  const sha=digest(bytes),key='scorm/'+attemptId+'/'+sha+'.pdf';
