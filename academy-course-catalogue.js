@@ -9,18 +9,18 @@
     if(/\baed\b|first aid|\bfirst-aid\b|\bappointed persons? (?:in the )?workplace\b|\bfaw\b|\bcpr\b|defibrillat|life support/.test(t))return categories[2];
     if(/induction|onboarding/.test(t))return categories[5];
     if(/manager|management|leadership|supervis|appraisal/.test(t)&&!/manual handling|traffic management|dust management/.test(t))return categories[6];
-    if(/silica|dust|asbestos|abrasive|manual handling|safety|hazard|risk assessment|fire|\bppe\b|confined space|working at height|coshh/.test(t))return categories[0];
+    if(/silica|dust|asbestos|abrasive|manual handling|safe moving and handling|driving at work|safety|hazard|risk assessment|fire|\bppe\b|confined space|working at height|coshh/.test(t))return categories[0];
     if(/telecom|fibre|fiber|street works|nrswa|openreach|smart awards|\bpia\b|\bsa\d{3}\b|civils|traffic management|\bpoles?\b|\bducts?\b/.test(t))return categories[1];
-    if(/gdpr|data protection|compliance|equality|safeguard|bribery|cyber|modern slavery/.test(t))return categories[3];
+    if(/gdpr|data protection|compliance|equality|sexual harassment|safeguard|bribery|cyber|modern slavery/.test(t))return categories[3];
     if(/customer service|conduct|communication|professional|wellbeing|mental health|teamwork/.test(t))return categories[4];
     return categories[7];
   }
   function provider(value){const p=clean(value);if(/^pro[\s-]*trainings(?:\.uk)?$/i.test(p))return 'ProTrainings';if(/^rrta(?: academy)?$|^rapid response(?: training academy)?$/i.test(p))return 'RRTA Academy';return p||'Not specified';}
-  function art(title,cat){if(/\baed\b|defibrillat/i.test(title))return 'aed';if(cat===categories[7])return 'unclassified';if(/silica|dust/i.test(title))return 'dust';if(cat===categories[2])return 'firstaid';if(cat===categories[0]||cat===categories[1])return 'technical';return 'professional';}
+  function art(title,cat){if(/asbestos/i.test(title))return 'asbestos';if(/basic health/i.test(title))return 'health-safety';if(/coshh/i.test(title))return 'coshh';if(/cyber security/i.test(title))return 'cyber';if(/data protection|gdpr/i.test(title))return 'gdpr';if(/driving at work/i.test(title))return 'driving';if(/dse\/vdu/i.test(title))return 'dse';if(/equality and diversity/i.test(title))return 'equality';if(/fire safety awareness/i.test(title))return 'fire';if(/confined spaces/i.test(title))return 'confined';if(/safe moving and handling|manual handling/i.test(title))return 'manual';if(/sexual harassment/i.test(title))return 'harassment';if(/electrical safety/i.test(title))return 'electrical';if(/\baed\b|defibrillat/i.test(title))return 'aed';if(cat===categories[7])return 'unclassified';if(/silica|dust/i.test(title))return 'dust';if(cat===categories[2])return 'firstaid';if(cat===categories[0]||cat===categories[1])return 'technical';return 'professional';}
   function normalCourse(c){
     const title=clean(c.title)||'Untitled course',cat=category(title,c.category);
     const minutes=Number(c.duration_minutes);
-    return {id:clean(c.id),kind:'online',title,category:cat,provider:provider(c.provider),status:c.is_test?'Demo':'Active',description:clean(c.description),minutes:Number.isFinite(minutes)&&minutes>0?minutes:null,art:art(title,cat),raw:c};
+    return {id:clean(c.id),kind:'online',title,category:cat,provider:provider(c.provider),status:c.awaiting_scorm?'Awaiting SCORM':c.is_test?'Demo':c.is_active?'Active':'Disabled',description:clean(c.description),minutes:Number.isFinite(minutes)&&minutes>0?minutes:null,art:art(title,cat),raw:c};
   }
   function normalPackage(p,copies){
     const title=clean(p.display_name)||clean(p.original_title)||'Untitled SCORM upload',cat=category(title);
@@ -58,7 +58,7 @@
   const visibilityKey=c=>c.kind+':'+c.id;
   function defaultVisible(c){return !(c.kind==='online'&&c.raw?.is_test===true&&clean(c.title).toLowerCase()===fibreDemoTitle)}
   function visibility(c,overrides={}){const key=visibilityKey(c);return Object.hasOwn(overrides,key)&&typeof overrides[key]==='boolean'?overrides[key]:defaultVisible(c)}
-  function assignable(c){return !!(c&&c.id&&c.is_active===true&&c.is_test!==true&&clean(c.launch_url));}
+  function assignable(c){return !!(c&&c.id&&c.is_active===true&&c.awaiting_scorm!==true&&c.is_test!==true&&clean(c.launch_url));}
   function selectedAssignment(courses,requested){return (courses||[]).find(c=>assignable(c)&&String(c.id)===String(requested||''))?.id||'';}
   function filter(items,opts={}){
     const q=clean(opts.query).toLowerCase();

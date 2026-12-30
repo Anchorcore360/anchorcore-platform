@@ -8,3 +8,18 @@
 .catalogue-art[data-art="aed"]{background-image:url("assets/course-covers/aed.webp")}
 
 .catalogue-provider.rrta-logo{display:inline-block;width:107px;height:35px;background:url("assets/course-covers/rrta-brand.webp") left center/contain no-repeat;color:transparent;font-size:0;flex:none}
+
+/* Illustrative photography, not instructional course content. */
+.catalogue-art[data-art="asbestos"]{background-image:url("assets/course-covers/asbestos.webp")}
+.catalogue-art[data-art="health-safety"]{background-image:url("assets/course-covers/health-safety.webp")}
+.catalogue-art[data-art="coshh"]{background-image:url("assets/course-covers/coshh.webp")}
+.catalogue-art[data-art="cyber"]{background-image:url("assets/course-covers/cyber.webp")}
+.catalogue-art[data-art="gdpr"]{background-image:url("assets/course-covers/gdpr.webp")}
+.catalogue-art[data-art="driving"]{background-image:url("assets/course-covers/driving.webp")}
+.catalogue-art[data-art="dse"]{background-image:url("assets/course-covers/dse.webp")}
+.catalogue-art[data-art="equality"]{background-image:url("assets/course-covers/equality.webp")}
+.catalogue-art[data-art="fire"]{background-image:url("assets/course-covers/fire.webp")}
+.catalogue-art[data-art="confined"]{background-image:url("assets/course-covers/confined.webp")}
+.catalogue-art[data-art="manual"]{background-image:url("assets/course-covers/manual.webp")}
+.catalogue-art[data-art="harassment"]{background-image:url("assets/course-covers/harassment.webp")}
+.catalogue-art[data-art="electrical"]{background-image:url("assets/course-covers/electrical.webp")}
