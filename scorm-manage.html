@@ -20,7 +20,7 @@ code{font-size:12px;word-break:break-all}
 <main>
 <p class="row"><a href="scorm-review.html">← Staged courses</a><a href="scorm-suppliers.html">Suppliers &amp; approved origins →</a></p>
 <h1>Staged package management</h1><button id="internalUsageBtn" class="secondary" type="button">Internal SCORM usage</button><div id="internalUsageOutput" aria-live="polite"></div>
-<p class="muted">Academy administrators only. Rename, archive and pilot staged SCORM packages. Nothing on this page publishes a course, assigns learners or writes results, certificates or matrix records.</p>
+<p class="muted">Academy administrators only. Rename, archive and pilot staged SCORM packages. Private test assignments are available for your own account. General course release and official certificates remain disabled.</p>
 <p class="row"><label><input type="checkbox" id="showArchived"> Show archived packages</label></p>
 <p id="status" role="status">Checking access…</p>
 <div id="list"></div>
@@ -86,8 +86,6 @@ function render(){list.textContent='';var shown=packages.filter(function(p){retu
 async function load(){statusEl.textContent='Loading packages…';var r=await Promise.all([api('GET','/api/scorm/manage/suppliers'),api('GET','/api/scorm/manage/packages')]);suppliers=r[0].suppliers||[];packages=r[1].packages||[];render()}
 showArchived.onchange=render;
 (async function(){try{var u=await db.auth.getUser();if(u.error||!u.data.user)throw Error('Sign in to the Academy first.');var p=await db.rpc('can_manage_academy');if(p.error||p.data!==true)throw Error('Academy administrator access is required.');await load()}catch(e){statusEl.textContent=e.message||String(e)}})();
-})();
-
 async function internalUsage(){
  const btn=document.getElementById('internalUsageBtn'),out=document.getElementById('internalUsageOutput');
  btn.disabled=true;out.textContent='Loading internal SCORM course usage…';
@@ -101,5 +99,6 @@ async function internalUsage(){
  }catch(e){out.textContent=e.message;}finally{btn.disabled=false;}
 }
 document.getElementById('internalUsageBtn').onclick=internalUsage;
+})();
 </script></body></html>
 
