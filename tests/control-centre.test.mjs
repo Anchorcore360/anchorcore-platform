@@ -83,3 +83,14 @@ test('invitation setup uses an existing session, checks membership and strips to
   assert.match(html,/minlength="14"/);
   assert.doesNotMatch(js,/signUp\(/);
 });
+
+test('control-only identity uses a private reservation and cannot become a workforce profile',()=>{
+  const isolation=read('db/control-centre-admin-isolation.sql');
+  assert.match(isolation,/reserved_accounts enable row level security/);
+  assert.match(isolation,/revoke all on rrta_control_private\.reserved_accounts from public,anon,authenticated/);
+  assert.match(isolation,/join rrta_control_private\.reserved_accounts r on r\.bound_user_id=a\.user_id/);
+  assert.match(isolation,/lower\(btrim\(u\.email\)\)=r\.email/);
+  assert.match(isolation,/not exists\(select 1 from public\.profiles p where p\.id=u\.id\)/);
+  assert.match(isolation,/before insert or update of id on public\.profiles/);
+  assert.doesNotMatch(isolation,/anchorcore360@/i);
+});
