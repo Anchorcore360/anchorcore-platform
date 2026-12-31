@@ -137,11 +137,57 @@
     const c=card('Development tools','Open the existing source repositories and ChatGPT to work on selected items. Use AI security & maintenance for an on-demand review. No automatic deployments.');c.append(link('Open ChatGPT','https://chatgpt.com/'),create('p'),link('Desktop repository','https://github.com/Anchorcore360/anchorcore-platform'),create('p'),link('Mobile repository','https://github.com/Anchorcore360/rrta-mobile'));out.append(c);
   }
   async function renderAi(out,stamp){
-    const panel=card('AI-assisted system review','Review the existing database health metrics and receive prioritised maintenance recommendations. Only aggregate counts are sent to OpenAI; no employee records, credentials, or documents. The assistant cannot change your systems.');
-    const state=create('p','Checking review availability…','muted'),report=create('div',undefined,'ai-result');
+    const statusPanel=card('Current system checks','These checks use the existing protected database health request, not AI. They do not assess the entire platform.');
+    const checks=create('div'),comparison=create('div',undefined,'ai-comparison');
+    statusPanel.append(checks,comparison);
+    const panel=card('AI-assisted review','Generate prioritised maintenance recommendations from aggregate database counts only. No employee records, credentials or documents are submitted. The assistant cannot modify your systems.');
+    const state=create('p','Checking review availability…','muted'),report=create('div',undefined,'ai-result'),history=create('div',undefined,'card');
+    const allowance=create('p','Daily review allowance: checking…','ai-allowance');
     const run=button('Run AI review',()=>request('POST'),'primary');run.disabled=true;
-    panel.append(create('p','Up to four review attempts daily (UTC). Reviews are on demand; continuous monitoring, external service checks and automated repairs are not enabled.','muted'),run,state,report);
-    out.append(panel);
+    panel.append(allowance,create('p','Four review attempts per UTC day, including unsuccessful attempts. There is no automatic AI monitoring or repair.','muted'),run,state,report);
+    history.append(create('h2','Recent AI reviews'),create('p','Loading review history…','muted'));
+    out.append(statusPanel,panel,history);
+    const followup=card('Maintenance checklist','These checks need an authorised person to review the linked service. They are not automatically tested by the AI.');
+    const tools=[
+      ['Supabase security advisor','Review security advisor findings and access policies.','https://supabase.com/dashboard/project/qgbpotjqggeodxqcwkgj/advisors/security'],
+      ['Database backups','Confirm retention and the date of the last successful restore test.','https://supabase.com/dashboard/project/qgbpotjqggeodxqcwkgj'],
+      ['Netlify deployments','Check the published release, build results and function errors.','https://app.netlify.com/projects/rrtalearningplatform/deploys'],
+      ['GitHub source','Review code changes, dependencies and security findings.','https://github.com/Anchorcore360/anchorcore-platform'],
+      ['Resend email','Verify sending domain and review failures.','https://resend.com/domains'],
+      ['Mobile releases','Check the installed test builds and latest EAS releases.','https://expo.dev/']
+    ];
+    for(const [label,description,url] of tools){const row=create('div',undefined,'service-row');const info=create('div');info.append(create('strong',label),create('p',description,'muted'));row.append(info,link('Open service',url));followup.append(row);}
+    out.append(followup);
+    function draw(dataBody){
+      if(dataBody.health&&Array.isArray(dataBody.findings)){
+        checks.replaceChildren(create('p','Checked '+date(dataBody.checkedAt)+' (UK) · point-in-time snapshot','muted'));
+        for(const f of dataBody.findings){
+          const row=create('div',undefined,'ai-check-row'),info=create('div');
+          info.append(create('strong',f.label),create('p',f.detail,'muted'));
+          row.append(info,create('span',f.status,'ai-check-status '+(f.status==='Pass'?'pass':f.status==='Review'?'review':'info')));checks.append(row);
+        }
+        const old=dataBody.latest?.health;
+        comparison.replaceChildren(create('h2','Since last AI review'));
+        if(!old)comparison.append(create('p','No previous review to compare.','muted'));
+        else{
+          const metrics=[['private_table_issues','Table protection flags'],['enabled_admins','Enabled admin memberships'],['pending_password_changes','Pending password changes'],['audit_events_7d','Recorded audit events (rolling 7 days)'],['open_items','Open development items']];
+          const rows=metrics.filter(([k])=>Number.isSafeInteger(old[k])&&Number.isSafeInteger(dataBody.health[k])).map(([k,label])=>{const delta=dataBody.health[k]-old[k];return [label,old[k],dataBody.health[k],delta===0?'No change':(delta>0?'+':'')+delta];});
+          comparison.append(create('p','Compared with the saved snapshot from '+date(dataBody.latest.checkedAt)+' (UK). Changes are not automatically classed as incidents.','muted'),table(['Metric','Previous','Current','Change'],rows));
+        }
+      }
+      allowance.textContent=Number.isSafeInteger(dataBody.remaining)?dataBody.remaining+' of '+dataBody.dailyLimit+' review attempts remaining today (UTC)':'Daily review allowance unavailable.';
+      if(dataBody.latest){
+        const x=dataBody.latest;
+        report.replaceChildren(create('h2','Latest AI review'),create('p','Generated '+date(x.checkedAt)+' (UK) · '+x.model,'muted'),create('p',x.report,'ai-review-text'));
+      }else report.replaceChildren(create('p','No review generated yet.','muted'));
+      history.replaceChildren(create('h2','Recent AI reviews'),create('p','Latest successful review for each of the past seven UTC dates.','muted'));
+      if(dataBody.storageUnavailable)history.append(create('p','Review history is currently unavailable.','muted'));
+      else if(!dataBody.history?.length)history.append(create('p','No recent saved reviews.','muted'));
+      else for(const x of dataBody.history){
+        const item=create('details',undefined,'ai-history-item');item.append(create('summary',date(x.checkedAt)+' (UK)'),create('p',x.report,'ai-review-text'));history.append(item);
+      }
+      run.disabled=!dataBody.configured||dataBody.storageUnavailable||dataBody.remaining===null||dataBody.remaining===0;
+    }
     async function request(method){
       if(!active||stamp!==epoch)return;
       run.disabled=true;
@@ -153,13 +199,9 @@
         if(r.status===401||r.status===403){await signOut('Administrator access expired or was revoked.');return;}
         const dataBody=await r.json().catch(()=>({}));
         if(!r.ok)throw Error(dataBody.error||'Review unavailable. Try again later.');
-        if(dataBody.latest){
-          const x=dataBody.latest;
-          report.replaceChildren(create('h2','Latest AI review'),create('p','Generated '+date(x.checkedAt)+' (UK) · '+x.model,'muted'),create('p',x.report,'ai-review-text'));
-        }else report.replaceChildren(create('p','No review generated yet.','muted'));
-        state.textContent=method==='POST'?(dataBody.saved===false?'Review complete, but history could not be saved.':'Review completed and saved.'):dataBody.configured?'Ready for an on-demand review.':'AI is not configured for this deployment.';
-        run.disabled=method==='GET'&&!dataBody.configured;
-      }catch(err){if(active&&stamp===epoch){state.textContent=err.message||'Review unavailable.';run.disabled=false;}}
+        draw(dataBody);
+        state.textContent=dataBody.storageUnavailable?'Review storage or allowance is unavailable. AI requests are paused until it can be checked.':method==='POST'?(dataBody.saved===false||dataBody.historySaved===false?'Review completed, but some history could not be saved.':'Review completed and saved.'):!dataBody.configured?'AI is not configured for this deployment.':dataBody.remaining===0?'Daily review allowance reached.':'Ready for an on-demand review.';
+      }catch(err){if(active&&stamp===epoch){state.textContent=(err.message||'Review unavailable.')+' Refresh to check availability again.';run.disabled=true;}}
     }
     await request('GET');
   }
