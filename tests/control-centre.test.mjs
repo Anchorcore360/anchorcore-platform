@@ -101,3 +101,20 @@ test('password recovery uses fixed HTTPS redirect and does not create or permit 
   assert.match(js,/If this email is eligible/);
   assert.doesNotMatch(js,/signUp\(/);
 });
+
+test('account readiness is read-only, protected by the existing MFA gate and minimal fields',()=>{
+  const review=read('db/control-centre-account-review.sql');
+  assert.match(review,/perform rrta_control_private\.require_admin\(\)/);
+  assert.match(review,/read_section\('users',null,null\)/);
+  assert.match(review,/reserved_accounts/);
+  assert.match(review,/security invoker/);
+  assert.doesNotMatch(review,/encrypted_password|refresh_token|update public\.profiles|update auth\.users/i);
+  assert.match(js,/rrta_control_account_review/);
+  assert.match(js,/Password change pending/);
+  assert.match(js,/People without linked sign-in/);
+  assert.match(js,/issuing temporary passwords from the control centre is not enabled yet/);
+});
+test('recovery displays rate-limit guidance instead of silently claiming delivery',()=>{
+  assert.match(js,/over_email_send_rate_limit/);
+  assert.match(js,/Email requests are temporarily limited/);
+});
