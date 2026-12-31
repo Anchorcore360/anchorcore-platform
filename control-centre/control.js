@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
-  const sections = {overview:'Overview',users:'User management',usage:'Usage & audit',learning:'Learning reports',policies:'Policies',security:'Security',development:'Development'};
+  const sections = {overview:'Overview',users:'User management',usage:'Usage & audit',learning:'Learning reports',policies:'Policies',security:'Security',health:'System health',development:'Development'};
   const create = (tag, text, cls) => {const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const message=(id,text='',bad=false)=>{$(id).textContent=text;$(id).classList.toggle('error',bad);};
   const date=(v)=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Europe/London'}):'—';
@@ -89,14 +89,69 @@
   function field(label,type,value,fn){const l=create('label',label),i=create('input');i.type=type;i.value=value;i.onchange=()=>fn(i.value);l.append(i);return l;}
   function csvCell(v){let s=String(v??'');if(/^[\s]*[=+@\-]/.test(s)||/^[\r\n\t]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
   function exportCsv(headers,rows,kind='learning'){const text=[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));const a=create('a');a.href=url;a.download='rrta-'+kind+'-'+from+'-'+to+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  function link(label,url){const a=create('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a;}
+  function serviceLinks(){
+    const c=create('div',undefined,'card');c.append(create('h2','Connected services and review links'));
+    const services=[
+      ['Supabase','Database check above; full health, backup and Auth reviews in dashboard.','https://supabase.com/dashboard/project/qgbpotjqggeodxqcwkgj'],
+      ['Netlify','Open website deployments. Live deployment status is not polled here.','https://app.netlify.com/projects/rrtalearningplatform/deploys'],
+      ['GitHub · desktop','Source and change history.','https://github.com/Anchorcore360/anchorcore-platform'],
+      ['GitHub · mobile','Source and change history.','https://github.com/Anchorcore360/rrta-mobile'],
+      ['Expo / EAS','Mobile releases and builds; review manually.','https://expo.dev/'],
+      ['Resend','Email delivery and domain verification pending; review manually.','https://resend.com/domains'],
+      ['App Store Connect','iPhone TestFlight builds; review manually.','https://appstoreconnect.apple.com/']
+    ];
+    for(const [label,description,url] of services){const row=create('div',undefined,'service-row');const info=create('div');info.append(create('strong',label),create('p',description,'muted'));row.append(info,link('Open dashboard',url));c.append(row);}
+    return c;
+  }
+  const categories=['Security','Mobile','Website','Learning','Infrastructure','Policy'],priorities=['High','Medium','Low'],states=['Planned','In progress','Waiting','Ready to test','Complete'];
+  function choice(label,name,values,value){const l=create('label',label),s=create('select');s.name=name;for(const v of values){const o=create('option',v);o.value=v;s.append(o);}s.value=value;l.append(s);return l;}
+  function renderWorkItems(out,data,stamp){
+    const items=data.items??[],tiles=create('div',undefined,'tiles');
+    for(const [label,value] of [['Open in displayed list',items.filter(x=>x.status!=='Complete').length],['Waiting',items.filter(x=>x.status==='Waiting').length],['Ready to test',items.filter(x=>x.status==='Ready to test').length],['Complete',items.filter(x=>x.status==='Complete').length]]){
+      const c=create('div',undefined,'card');c.append(create('div',label,'muted'),create('div',value,'metric'));tiles.append(c);}
+    const edit=create('div',undefined,'card'),list=create('div'),controls=create('div',undefined,'row');
+    const q=field('Search development items','search','',()=>draw()),filter=choice('Status','workState',['All',...states],'All');
+    q.querySelector('input').addEventListener('input',draw);filter.querySelector('select').onchange=draw;
+    controls.append(q,filter,button('New item',()=>{editor(null);edit.scrollIntoView({behavior:'smooth',block:'nearest'});},'primary'));
+    out.append(tiles,controls,create('p','Showing up to 500 of '+data.total+' items. Do not enter workforce personal information, passwords, tokens or secrets. Saving a task does not deploy anything.','muted'),edit,list);
+    edit.hidden=true;
+    function editor(item){
+      edit.hidden=false;const form=create('form'),title=create('label','Title'),input=create('input');input.name='title';input.required=true;input.maxLength=120;input.value=item?.title??'';title.append(input);
+      const details=create('label','Description'),ta=create('textarea');ta.name='description';ta.maxLength=2000;ta.value=item?.description??'';details.append(ta);
+      const opts=create('div',undefined,'row');opts.append(choice('Category','category',categories,item?.category??'Website'),choice('Priority','priority',priorities,item?.priority??'Medium'),choice('Status','status',states,item?.status??'Planned'));
+      const actions=create('div',undefined,'row'),save=create('button','Save item','primary');save.type='submit';actions.append(save,button('Cancel',()=>{edit.hidden=true;edit.replaceChildren();}));
+      form.append(title,details,opts,actions);edit.replaceChildren(create('h2',item?'Edit development item':'New development item'),form);
+      form.onsubmit=async e=>{e.preventDefault();if(!active||stamp!==epoch||save.disabled)return;save.disabled=true;
+        try{const f=Object.fromEntries(new FormData(form));await rpc('rrta_control_save_work_item',{p_id:item?.id??null,p_title:f.title,p_description:f.description,p_category:f.category,p_priority:f.priority,p_status:f.status,p_version:item?.version??0});if(active&&stamp===epoch)await render();}
+        catch(err){if(active&&stamp===epoch){if(err.code==='42501')await signOut('Administrator access expired or was revoked.');else message('status','Could not save. Refresh if another administrator changed this item.',true);}}
+        finally{save.disabled=false;}
+      };input.focus();
+    }
+    function draw(){
+      const query=q.querySelector('input').value.trim().toLowerCase(),state=filter.querySelector('select').value;
+      const rows=items.filter(x=>(state==='All'||x.status===state)&&[x.title,x.description,x.category,x.priority].some(v=>String(v).toLowerCase().includes(query)));
+      list.replaceChildren();if(!rows.length){list.append(card('No matching items','Change the search or status filter.'));return;}
+      for(const x of rows){const c=create('article',undefined,'card work-item'),head=create('div',undefined,'work-head'),info=create('div');info.append(create('h2',x.title),create('p',x.category+' · '+x.priority+' priority · '+x.status,'muted'));head.append(info,button('Edit',()=>{editor(x);edit.scrollIntoView({behavior:'smooth',block:'nearest'});}));c.append(head,create('p',x.description,'work-description'),create('p','Version '+x.version+' · Updated '+date(x.updated_at),'muted'));list.append(c);}
+    }draw();
+    const c=card('Development tools','Open the existing source repositories and ChatGPT to work on selected items. No live AI integration or automatic deployments.');c.append(link('Open ChatGPT','https://chatgpt.com/'),create('p'),link('Desktop repository','https://github.com/Anchorcore360/anchorcore-platform'),create('p'),link('Mobile repository','https://github.com/Anchorcore360/rrta-mobile'));out.append(c);
+  }
   async function render(){
     if(!active)return;const stamp=++epoch;const page=section;const out=$('output');out.replaceChildren();$('title').textContent=sections[page];document.querySelectorAll('#nav button').forEach(b=>{if(b.dataset.section===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});message('status','Loading…');
     try{
-      if(page==='security'||page==='development'){
-        // Revalidate before showing even non-sensitive navigation.
-        await rpc('rrta_control_read',{p_section:'overview'});if(stamp!==epoch||!active)return;
-        if(page==='security'){out.append(card('Administrator protection','Separate administrator membership, verified email, authenticator verification and an active session are required for each protected request.'),card('Security review','Security checks are not a certification. Database access reviews, session revocation and incident response should be verified before production rollout.'),card('Usage visibility','The usage view combines existing audit records, latest account sign-ins, recorded learning milestones and control centre actions. It does not capture every login or routine app screens.'));}
-        else{const c=card('Development workspace','Use the existing development workflow. No AI service credentials or production access are embedded here.');for(const [label,url] of [['Open ChatGPT','https://chatgpt.com/'],['Desktop repository','https://github.com/Anchorcore360/anchorcore-platform'],['Mobile repository','https://github.com/Anchorcore360/rrta-mobile']]){const p=create('p'),a=create('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';p.append(a);c.append(p);}out.append(c,card('Release management','Review changes, run tests and approve publication in the existing GitHub and Expo workflow. Deployment controls and live AI integration are not enabled.'));}
+      if(page==='health'){
+        const data=await rpc('rrta_control_system_health');if(stamp!==epoch||!active)return;
+        const tiles=create('div',undefined,'tiles');
+        for(const [label,value] of [['Database',data.database],['Private table checks',data.private_table_issues===0?'Pass':data.private_table_issues+' to review'],['Admin memberships enabled',data.enabled_admins],['Password changes pending',data.pending_password_changes],['Admin audit events · 7 days',data.audit_events_7d],['Open development items',data.open_items]]){
+          const c=create('div',undefined,'card');c.append(create('div',label,'muted'),create('div',value,'metric'));tiles.append(c);}
+        out.append(create('p','Checked '+date(data.checked_at)+' (UK). This is a point-in-time database check of '+data.private_tables+' Control Centre tables, not full uptime or security monitoring.','muted'),tiles,serviceLinks());
+      }else if(page==='development'){
+        const data=await rpc('rrta_control_work_items');if(stamp!==epoch||!active)return;
+        renderWorkItems(out,data,stamp);
+      }else if(page==='security'){
+        await rpc('rrta_control_system_health');if(stamp!==epoch||!active)return;
+        out.append(card('Administrator protection','Separate administrator membership, verified email, authenticator verification and an active session are required for each protected request.'),card('Security review','Security checks are not a certification. Database access reviews, session revocation and incident response should be verified before production rollout.'),card('Usage visibility','The usage view combines existing audit records, latest account sign-ins, recorded learning milestones and control centre actions. It does not capture every login or routine app screens.'));
+        const c=card('Security tools','Review findings and logs using your authorised Supabase account.');c.append(link('Security advisor','https://supabase.com/dashboard/project/qgbpotjqggeodxqcwkgj/advisors/security'));out.append(c);
       } else {
         const args={p_section:page};if(page==='learning'||page==='usage'){args.p_from=from;args.p_to=to;}
         const data=await (page==='users'?rpc('rrta_control_account_review'):rpc('rrta_control_read',args));if(stamp!==epoch||!active)return;

@@ -118,3 +118,26 @@ test('recovery displays rate-limit guidance instead of silently claiming deliver
   assert.match(js,/over_email_send_rate_limit/);
   assert.match(js,/Email requests are temporarily limited/);
 });
+test('operations are locked behind the existing administrator and MFA checks',()=>{
+  const ops=read('db/control-centre-system-operations.sql');
+  assert.equal((ops.match(/perform rrta_control_private\.require_admin\(\)/g)||[]).length,3);
+  assert.match(ops,/work_items enable row level security/);
+  assert.match(ops,/revoke all on rrta_control_private\.work_items from public,anon,authenticated/);
+  assert.equal((ops.match(/security invoker/g)||[]).length,3);
+  assert.doesNotMatch(ops,/update public\.profiles|update auth\.users|encrypted_password|refresh_token/);
+});
+test('roadmap writes use optimistic concurrency and metadata-only audit',()=>{
+  const ops=read('db/control-centre-system-operations.sql');
+  assert.match(ops,/where id=p_id and version=p_version/);
+  assert.match(ops,/Development item created/);
+  assert.match(ops,/events\(actor_id,action,target_id\)/);
+  assert.match(js,/p_version:item\?\.version\?\?0/);
+  assert.match(js,/Do not enter workforce personal information/);
+});
+test('system health does not imply external monitoring or backup verification',()=>{
+  assert.match(js,/point-in-time database check/);
+  assert.match(js,/Live deployment status is not polled here/);
+  assert.match(js,/No live AI integration or automatic deployments/);
+  assert.match(html,/data-section="health"/);
+  assert.match(js,/rrta_control_system_health/);
+});
