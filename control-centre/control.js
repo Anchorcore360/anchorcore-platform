@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
-  const sections = {overview:'Overview',users:'User management',usage:'Usage & audit',learning:'Learning reports',policies:'Policies',security:'Security',health:'System health',integrations:'API & integrations',ai:'AI security & maintenance',development:'Development'};
+  const sections = {overview:'Overview',users:'User management',usage:'Usage & audit',learning:'Learning reports',policies:'Policies',security:'Security',health:'System health',operations:'Operations monitoring',integrations:'API & integrations',ai:'AI security & maintenance',development:'Development'};
   const create = (tag, text, cls) => {const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const message=(id,text='',bad=false)=>{$(id).textContent=text;$(id).classList.toggle('error',bad);};
   const date=(v)=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Europe/London'}):'—';
@@ -97,6 +97,7 @@
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sidebar.classList.contains('expanded')){setNavExpanded(false);$('navToggle').focus();}});
   $('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-section]');if(!b||!active)return;section=b.dataset.section;filter='';setNavExpanded(false);render();});
   $('refresh').onclick=()=>render();
+  setInterval(()=>{if(active&&section==='operations'&&!document.hidden)void render();},120000);
   function card(title,body){const c=create('div',undefined,'card');c.append(create('h2',title),create('p',body,'muted'));return c;}
   function table(headers,rows){const w=create('div',undefined,'table-wrap'),t=create('table'),head=create('thead'),hr=create('tr');for(const h of headers)hr.append(create('th',h));head.append(hr);t.append(head);const body=create('tbody');for(const row of rows){const tr=create('tr');for(const v of row){const td=create('td');if(v instanceof Node)td.append(v);else td.textContent=v??'—';tr.append(td);}body.append(tr);}t.append(body);w.append(t);return w;}
   function button(label,fn,cls){const b=create('button',label,cls);b.type='button';b.onclick=fn;return b;}
@@ -151,7 +152,7 @@
     const c=card('Development tools','Open the existing source repositories and ChatGPT to work on selected items. Use AI security & maintenance for an on-demand review. No automatic deployments.');c.append(link('Open ChatGPT','https://chatgpt.com/'),create('p'),link('Desktop repository','https://github.com/Anchorcore360/anchorcore-platform'),create('p'),link('Mobile repository','https://github.com/Anchorcore360/rrta-mobile'));out.append(c);
   }
   async function renderAi(out,stamp){
-    const monitorPanel=card('Scheduled availability checks','Read-only checks run every six hours (UTC) without OpenAI requests. They test public page responses and the Auth endpoint, not real login attempts, full application functionality or complete uptime.');
+    const monitorPanel=card('Scheduled availability checks','Read-only checks run every 15 minutes (UTC) without OpenAI requests. They test public page responses and the Auth endpoint, not real login attempts, full application functionality or complete uptime.');
     const monitorBody=create('div');monitorBody.append(create('p','Checking scheduled monitoring…','muted'));monitorPanel.append(monitorBody);
     const statusPanel=card('Current system checks','These checks use the existing protected database health request, not AI. They do not assess the entire platform.');
     const checks=create('div'),comparison=create('div',undefined,'ai-comparison');
@@ -246,11 +247,33 @@
     const allowed=new Set(['https://supabase.com/dashboard/project/qgbpotjqggeodxqcwkgj','https://app.netlify.com/projects/rrtalearningplatform/deploys','https://platform.openai.com/api-keys','https://resend.com/domains','https://github.com/Anchorcore360/anchorcore-platform','https://github.com/Anchorcore360/rrta-mobile','https://expo.dev/','https://appstoreconnect.apple.com/']);
     out.append(table(['Service','Purpose','Status','Connection check','Manage'],result.services.map(x=>[x.name,x.purpose,create('span',x.status,'ai-check-status '+(x.status==='Verified'?'pass':['Dashboard','Manual check'].includes(x.status)?'info':'review')),x.detail,allowed.has(x.url)?link('Open dashboard',x.url):'—'])));
   }
+  async function renderOperations(out,stamp){
+    const {data,error}=await client.auth.getSession();if(error)throw error;
+    if(!data.session?.access_token)throw Object.assign(Error('Administrator sign-in required'),{status:401});
+    const response=await fetch('/api/control-operations',{method:'GET',headers:{Authorization:'Bearer '+data.session.access_token},cache:'no-store',redirect:'error'});
+    if(!response.ok)throw Object.assign(Error('Monitoring unavailable'),{status:response.status});
+    const result=await response.json();if(stamp!==epoch||!active)return;
+    const m=result.monitor;
+    out.append(card('Operations status: '+(m?.severity??'Unknown'),m?.latest?'Last sample '+date(m.latest.checkedAt)+' (UK). Every 15 minutes; refreshes while this page is open.':'Awaiting a scheduled sample or monitoring data unavailable.'));
+    if(m){
+      out.append(table(['Service','Scope','Latest status','Check'],m.services.map(x=>[x.label,x.scope,create('span',x.status,'ai-check-status '+(x.status==='Pass'?'pass':'review')),x.detail])));
+      out.append(card('Seven-day summary',m.runCount+' of '+m.expectedRuns+' samples recorded · '+m.missingRuns+' missing · '+m.failedRuns+' with concerns. Missing samples are not counted as passes.'));
+      out.append(table(['Service','Passed','Review','Unknown'],m.services.map(x=>[x.label,x.pass,x.review,x.unknown])));
+      out.append(create('h2','Recent incidents','section-title'));
+      out.append(m.incidents.length?table(['Service','Scope','First observed (UK)','Last observed (UK)','Observations','Recovery observed'],m.incidents.map(x=>[x.label,x.scope,date(x.startedAt),date(x.lastSeen),x.observations,x.recoveredAt?date(x.recoveredAt):'Not observed'])):create('p','No incidents in recorded samples.','muted'));
+    }
+    const u=result.usage,h=result.health;
+    out.append(card('Live database & sign-in summary',h?'Database: '+(h.database??'Unknown')+' · private table flags: '+(h.private_table_issues??'—'):'Protected database summary unavailable.'));
+    if(u)out.append(table(['Accounts','Login enabled','Signed in · 30 days','Control Centre events'],[[u.accounts??'—',u.login_enabled??'—',u.signed_in_30d??'—',u.audit_events??'—']]));
+    out.append(create('p','Sign-ins are aggregate latest-account activity, not every login, device or failed attempt. Provider-wide status is not proof of RRTA availability. Critical means two consecutive RRTA probe failures. Alerts appear on this page only; no email or push notifications.','muted'),serviceLinks());
+  }
   async function render(){
     if(!active)return;const stamp=++epoch;const page=section;const out=$('output');out.replaceChildren();$('title').textContent=sections[page];document.querySelectorAll('#nav button').forEach(b=>{if(b.dataset.section===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});message('status','Loading…');
     try{
       if(page==='ai'){
         await renderAi(out,stamp);
+      }else if(page==='operations'){
+        await renderOperations(out,stamp);
       }else if(page==='integrations'){
         await renderIntegrations(out,stamp);
       }else if(page==='health'){
