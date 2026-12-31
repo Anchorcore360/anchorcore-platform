@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
-  const sections = {overview:'Overview',users:'User management',usage:'Usage & audit',learning:'Learning reports',policies:'Policies',security:'Security',health:'System health',ai:'AI security & maintenance',development:'Development'};
+  const sections = {overview:'Overview',users:'User management',usage:'Usage & audit',learning:'Learning reports',policies:'Policies',security:'Security',health:'System health',integrations:'API & integrations',ai:'AI security & maintenance',development:'Development'};
   const create = (tag, text, cls) => {const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const message=(id,text='',bad=false)=>{$(id).textContent=text;$(id).classList.toggle('error',bad);};
   const date=(v)=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Europe/London'}):'—';
@@ -236,11 +236,23 @@
     }
     await request('GET');
   }
+  async function renderIntegrations(out,stamp){
+    const {data,error}=await client.auth.getSession();if(error)throw error;
+    if(!data.session?.access_token)throw Object.assign(Error('Administrator sign-in required'),{status:401});
+    const response=await fetch('/api/control-integrations',{method:'GET',headers:{Authorization:'Bearer '+data.session.access_token},cache:'no-store',redirect:'error'});
+    if(!response.ok)throw Object.assign(Error('Connection check unavailable'),{status:response.status});
+    const result=await response.json();if(stamp!==epoch||!active)return;
+    out.append(create('p','Checked '+date(result.checkedAt)+' · Read-only checks. Refresh to run again. No emails or AI generations are triggered. API keys and billing settings stay in provider dashboards.','muted'));
+    const allowed=new Set(['https://supabase.com/dashboard/project/qgbpotjqggeodxqcwkgj','https://app.netlify.com/projects/rrtalearningplatform/deploys','https://platform.openai.com/api-keys','https://resend.com/domains','https://github.com/Anchorcore360/anchorcore-platform','https://github.com/Anchorcore360/rrta-mobile','https://expo.dev/','https://appstoreconnect.apple.com/']);
+    out.append(table(['Service','Purpose','Status','Connection check','Manage'],result.services.map(x=>[x.name,x.purpose,create('span',x.status,'ai-check-status '+(x.status==='Verified'?'pass':['Dashboard','Manual check'].includes(x.status)?'info':'review')),x.detail,allowed.has(x.url)?link('Open dashboard',x.url):'—'])));
+  }
   async function render(){
     if(!active)return;const stamp=++epoch;const page=section;const out=$('output');out.replaceChildren();$('title').textContent=sections[page];document.querySelectorAll('#nav button').forEach(b=>{if(b.dataset.section===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});message('status','Loading…');
     try{
       if(page==='ai'){
         await renderAi(out,stamp);
+      }else if(page==='integrations'){
+        await renderIntegrations(out,stamp);
       }else if(page==='health'){
         const data=await rpc('rrta_control_system_health');if(stamp!==epoch||!active)return;
         const tiles=create('div',undefined,'tiles');
