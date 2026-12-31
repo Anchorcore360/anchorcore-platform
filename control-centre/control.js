@@ -321,6 +321,7 @@
             const scope=()=>['Period start (UK)','Period end (UK)'];
             const withPeriod=items=>items.map(r=>[from,to,...r]);
             const buttons=create('div',undefined,'row');
+            buttons.append(button('Export Excel',()=>{try{const file=window.RRTALearningWorkbook.build(data,from,to,provider);const url=URL.createObjectURL(new Blob([file.bytes],{type:file.mime}));const a=create('a');a.href=url;a.download=file.filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);}catch{message('status','Could not export the Excel report. Refresh and try again.',true);}},'primary'));
             buttons.append(button('Export provider totals',()=>exportCsv([...scope(),...summaryHeaders],withPeriod(summaries),'provider-totals')),button('Export course detail',()=>exportCsv([...scope(),...headers],withPeriod(rows),'course-detail')));
             list.replaceChildren(buttons,create('h2','Provider totals'),table(summaryHeaders,summaries),create('h2','Course detail','section-title'),table(headers,rows));
           }draw();
@@ -342,4 +343,5 @@
     })();
   }
 })();
+
 
