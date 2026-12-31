@@ -207,4 +207,20 @@ insert into rrta_control_private.policy_drafts(id,title,body) values
 ('retention','Audit and retention','Draft for HR and IT review. Record proportionate administrative activity; confirm retention periods and authorised recipients before activation.'),
 ('incident','Security and incident response','Draft for HR and IT review. Report suspicious access promptly. Do not share passwords, codes, or sensitive data in development requests.');
 insert into rrta_control_private.policy_revisions(policy_id,version,body,saved_at) select id,version,body,updated_at from rrta_control_private.policy_drafts;
+-- Verify denial-by-default and the privilege boundaries before commit.
+do $test$
+begin
+  if exists(select 1 from rrta_control_private.admins) then raise exception 'Unexpected administrator membership'; end if;
+  if has_function_privilege('anon','public.rrta_control_read(text,date,date)','EXECUTE') or
+     has_function_privilege('anon','public.rrta_control_entitled()','EXECUTE') or
+     has_function_privilege('anon','public.rrta_control_log_access()','EXECUTE') or
+     has_function_privilege('anon','public.rrta_control_set_login(uuid,boolean)','EXECUTE') or
+     has_function_privilege('anon','public.rrta_control_save_policy(text,text,integer)','EXECUTE') then
+    raise exception 'Anonymous RPC grant detected';
+  end if;
+  if exists(select 1 from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='rrta_control_private' and c.relkind='r' and (not c.relrowsecurity or has_table_privilege('authenticated',c.oid,'SELECT,INSERT,UPDATE,DELETE') or has_table_privilege('anon',c.oid,'SELECT,INSERT,UPDATE,DELETE'))) then
+    raise exception 'Private table protection missing';
+  end if;
+end
+$test$;
 commit;
