@@ -46,7 +46,8 @@
     message('gateStatus','Requesting password setup email…');
     try{
       // Auth owns email delivery and rate limits. This must not create users or grant membership.
-      await client.auth.resetPasswordForEmail(emailField.value.trim(),{redirectTo:'https://rrtalearningplatform.netlify.app/control-centre/'});
+      const {error}=await client.auth.resetPasswordForEmail(emailField.value.trim(),{redirectTo:'https://rrtalearningplatform.netlify.app/control-centre/'});
+      if(error?.code==='over_email_send_rate_limit'||error?.code==='over_request_rate_limit'||error?.status===429){message('gateStatus','Email requests are temporarily limited. Please try again later.',true);return;}
       message('gateStatus','If this email is eligible, a password setup link will be sent. Check your inbox and junk folder.');
     }catch{message('gateStatus','Could not contact the sign-in service. Try again later.',true);}
     finally{b.disabled=false;signInBusy=false;}
@@ -98,9 +99,46 @@
         else{const c=card('Development workspace','Use the existing development workflow. No AI service credentials or production access are embedded here.');for(const [label,url] of [['Open ChatGPT','https://chatgpt.com/'],['Desktop repository','https://github.com/Anchorcore360/anchorcore-platform'],['Mobile repository','https://github.com/Anchorcore360/rrta-mobile']]){const p=create('p'),a=create('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';p.append(a);c.append(p);}out.append(c,card('Release management','Review changes, run tests and approve publication in the existing GitHub and Expo workflow. Deployment controls and live AI integration are not enabled.'));}
       } else {
         const args={p_section:page};if(page==='learning'||page==='usage'){args.p_from=from;args.p_to=to;}
-        const data=await rpc('rrta_control_read',args);if(stamp!==epoch||!active)return;
+        const data=await (page==='users'?rpc('rrta_control_account_review'):rpc('rrta_control_read',args));if(stamp!==epoch||!active)return;
         if(page==='overview'){const tiles=create('div',undefined,'tiles');for(const [key,label] of [['accounts','Sign-in accounts'],['login_enabled','Login switch enabled'],['signed_in_30d','Accounts signed in · 30 days'],['learning_assignments','Non-test assignments'],['audit_events','Control centre events'],['existing_audit_events','Existing audit events'],['policy_drafts','Policy drafts']]){const c=create('div',undefined,'card');c.append(create('div',label,'muted'),create('div',data[key]??'—','metric'));tiles.append(c);}out.append(tiles);}
-        if(page==='users'){const search=field('Search name, email, company or role','search',filter,v=>{filter=v;draw();});const i=search.querySelector('input');i.addEventListener('input',()=>{filter=i.value;draw();});const list=create('div');out.append(search,create('p','Controls the existing portal login switch for ordinary workforce accounts. This does not revoke existing authentication tokens. Protected accounts cannot be changed.','muted'),list);function draw(){const q=filter.toLowerCase();const rows=data.filter(u=>[u.full_name,u.email,u.access_role,u.organisation,u.worker_type].some(v=>String(v??'').toLowerCase().includes(q)));list.replaceChildren(table(['Name','Email','Company','Access','Account status','Latest sign-in (UK)','Login switch','Action'],rows.map(u=>[u.full_name,u.email,u.organisation,u.access_role,u.account_status,date(u.last_sign_in_at),u.login_enabled===null?'Not set':u.login_enabled?'Enabled':'Disabled',u.protected?'Protected':button(u.login_enabled===false?'Enable':'Disable',async()=>{const enable=u.login_enabled===false;if(!confirm((enable?'Enable':'Disable')+' the portal login switch for '+u.full_name+'?'))return;try{await rpc('rrta_control_set_login',{p_user:u.id,p_enabled:enable});await render();}catch{message('status','Change failed or account is protected. Refresh and try again.',true);}})])));}draw();}
+        if(page==='users'){
+          const accounts=data.accounts,unlinked=data.unlinked;
+          const tiles=create('div',undefined,'tiles');
+          for(const [label,n] of [['Linked logins',data.account_total],['People without linked sign-in',data.unlinked_total],['Password change pending',accounts.filter(u=>u.must_change_password).length],['Email needs review',accounts.filter(u=>!u.email_matches||!u.email_confirmed).length]]){
+            const c=create('div',undefined,'card');c.append(create('div',label,'muted'),create('div',n,'metric'));tiles.append(c);
+          }
+          const search=field('Search name, email, company or role','search',filter,v=>{filter=v;draw();});
+          const i=search.querySelector('input');i.addEventListener('input',()=>{filter=i.value;draw();});
+          const l=create('label','Account filter'),select=create('select');
+          for(const [v,t] of [['all','All linked accounts'],['manager','Managers'],['password','Password change pending'],['email','Email needs review'],['disabled','Login disabled'],['unlinked','People without linked sign-in']]){
+            const o=create('option',t);o.value=v;select.append(o);
+          }
+          l.append(select);select.onchange=draw;
+          const controls=create('div',undefined,'row');controls.append(search,l);
+          const list=create('div');
+          out.append(tiles,controls,create('p','Existing password-change flags are shown for review. Passwords are never visible. Creating logins and issuing temporary passwords from the control centre is not enabled yet. The existing portal switch does not revoke authentication tokens.','muted'),list);
+          function draw(){
+            const q=filter.trim().toLowerCase(),match=vals=>vals.some(v=>String(v??'').toLowerCase().includes(q));
+            if(select.value==='unlinked'){
+              const rows=unlinked.filter(u=>match([u.full_name,u.organisation,u.status]));
+              list.replaceChildren(create('h2','People without a linked sign-in'),create('p','Check for an existing login under another record before creating one. These people have no linked Auth account; this is not proof they have never registered.','muted'),create('p',rows.length+' of '+data.unlinked_total+' matching records shown','muted'),table(['Name','Company','Workforce status','Email on record'],rows.map(u=>[u.full_name,u.organisation,u.status,u.has_contact_email?'Yes':'No'])));
+              return;
+            }
+            const rows=accounts.filter(u=>{
+              if(!match([u.full_name,u.email,u.login_email,u.access_role,u.organisation,u.worker_type]))return false;
+              return select.value==='all'||select.value==='manager'&&String(u.access_role??'').includes('manager')||select.value==='password'&&u.must_change_password||select.value==='email'&&(!u.email_matches||!u.email_confirmed)||select.value==='disabled'&&(u.login_enabled===false||u.auth_blocked);
+            });
+            list.replaceChildren(create('p',rows.length+' of '+data.account_total+' matching accounts shown','muted'),table(['Name','Login email','Company','Access','Status','Password change','Latest sign-in (UK)','Login switch','Action'],rows.map(u=>[
+              u.full_name,u.email_matches?u.login_email:(u.login_email||'—')+' · profile email differs',u.organisation,u.access_role,
+              [u.account_status,!u.email_confirmed?'Email unconfirmed':null,u.auth_blocked?'Auth blocked':null].filter(Boolean).join(' · '),
+              u.must_change_password?'Pending':'Not requested',date(u.last_sign_in_at),u.login_enabled===null?'Not set':u.login_enabled?'Enabled':'Disabled',
+              u.protected?'Protected':button(u.login_enabled===false?'Enable':'Disable',async()=>{
+                const enable=u.login_enabled===false;if(!confirm((enable?'Enable':'Disable')+' the portal login switch for '+u.full_name+'?'))return;
+                try{await rpc('rrta_control_set_login',{p_user:u.id,p_enabled:enable});await render();}catch{message('status','Change failed or account is protected. Refresh and try again.',true);}
+              })
+            ])));
+          }draw();
+        }
         if(page==='usage'){
           const controls=create('div',undefined,'row');
           let nextFrom=from,nextTo=to;controls.append(field('From','date',from,v=>nextFrom=v),field('To','date',to,v=>nextTo=v),button('Apply period',()=>{if(!nextFrom||!nextTo||nextFrom>nextTo||(Date.parse(nextTo)-Date.parse(nextFrom))/86400000>366){message('status','Select a valid reporting period of up to 367 days.',true);return;}from=nextFrom;to=nextTo;render();}));
