@@ -39,6 +39,18 @@
     try{const {email,password}=Object.fromEntries(new FormData(e.target));const r=await client.auth.signInWithPassword({email,password});e.target.reset();if(r.error)throw Error('Sign-in failed. Check your email and password.');await checkAccess();message('gateStatus');}
     catch(err){await signOut(err.message||'Access could not be verified.');}finally{b.disabled=false;signInBusy=false;}
   });
+  $('recoverPassword').addEventListener('click',async()=>{
+    if(signInBusy)return;const emailField=$('login').elements.email;
+    if(!emailField.reportValidity())return;
+    signInBusy=true;const b=$('recoverPassword');b.disabled=true;
+    message('gateStatus','Requesting password setup email…');
+    try{
+      // Auth owns email delivery and rate limits. This must not create users or grant membership.
+      await client.auth.resetPasswordForEmail(emailField.value.trim(),{redirectTo:'https://rrtalearningplatform.netlify.app/control-centre/'});
+      message('gateStatus','If this email is eligible, a password setup link will be sent. Check your inbox and junk folder.');
+    }catch{message('gateStatus','Could not contact the sign-in service. Try again later.',true);}
+    finally{b.disabled=false;signInBusy=false;}
+  });
   $('setupPassword').addEventListener('submit',async e=>{
     e.preventDefault();if(!setupAuthorized||signInBusy)return;
     const {password,confirmPassword}=Object.fromEntries(new FormData(e.target));
