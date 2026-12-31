@@ -3,6 +3,29 @@ const DB='https://qgbpotjqggeodxqcwkgj.supabase.co';
 const PUBLIC='sb_publishable_J1yPM1Hi7INCX2m7rp3PdA_JdQ46FRS';
 const json=(value,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex,nofollow'}});
 const row=(id,name,purpose,status,detail,url)=>({id,name,purpose,status,detail,url});
+// Only these fixed services and destinations are returned. Never accept arbitrary
+// account-directory fields, credentials, URLs or provider payloads.
+const directory=[
+  ['supabase','Supabase','Anchor Core 360 · RRTA database','https://supabase.com/dashboard/project/qgbpotjqggeodxqcwkgj'],
+  ['netlify','Netlify','Wes · rrtalearningplatform','https://app.netlify.com/projects/rrtalearningplatform/deploys'],
+  ['github','GitHub','Anchorcore360 · desktop & mobile repositories','https://github.com/Anchorcore360/anchorcore-platform'],
+  ['expo','Expo / EAS','RRTA · iOS TestFlight & Android test channels','https://expo.dev/'],
+  ['apple','App Store Connect','RRTA · TestFlight','https://appstoreconnect.apple.com/'],
+  ['openai','OpenAI','RRTA – AI Security & Maintenance','https://platform.openai.com/api-keys'],
+  ['resend','Resend','Email delivery · account to confirm','https://resend.com/domains'],
+  ['protrainings','Pro-Trainings','SCORM / training supplier','https://www.protrainings.uk/login'],
+  ['staffology','Staffology HR','HR / workforce · tenant to confirm','https://app.staffologyhr.co.uk/portal/']
+];
+function accountDirectory(raw){
+  let values={};
+  try{values=JSON.parse(raw)||{};}catch{}
+  return directory.map(([id,name,workspace,url])=>{
+    const entry=Object.hasOwn(values,id)?values[id]:null;
+    const email=typeof entry?.email==='string'&&entry.email.length<=254&&/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(entry.email)?entry.email:null;
+    const verifiedAt=email&&typeof entry?.verifiedAt==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.verifiedAt)?entry.verifiedAt:null;
+    return {id,name,workspace,url,email,verifiedAt};
+  });
+}
 async function probe(fetcher,key,url,missing){
   if(!key)return ['Not in Netlify',missing];
   try{
@@ -35,7 +58,7 @@ export function makeIntegrationsHandler({fetcher=fetch,getEnv,now=()=>new Date()
       probe(fetcher,key('RRTA_OPENAI_API_KEY'),'https://api.openai.com/v1/models','AI review key is not available to this deployed function.'),
       probe(fetcher,key('RRTA_RESEND_API_KEY')||key('RESEND_API_KEY'),'https://api.resend.com/domains','No Resend API credential available to this function. Email may use Supabase SMTP; check Auth email settings.')
     ]);
-    return json({checkedAt:now().toISOString(),services:[
+    return json({checkedAt:now().toISOString(),accounts:accountDirectory(key('RRTA_SERVICE_ACCOUNT_DIRECTORY')),services:[
       row('supabase','Supabase','Database & authentication','Verified','Protected administrator database request succeeded; not a full database or backup audit.','https://supabase.com/dashboard/project/qgbpotjqggeodxqcwkgj'),
       row('netlify','Netlify','Website & functions','Verified','This deployed diagnostic function is responding; not a check of all deployments.','https://app.netlify.com/projects/rrtalearningplatform/deploys'),
       row('openai','OpenAI','AI security & maintenance',...openai,'https://platform.openai.com/api-keys'),
@@ -44,8 +67,8 @@ export function makeIntegrationsHandler({fetcher=fetch,getEnv,now=()=>new Date()
       row('github-mobile','GitHub · mobile','App source & releases','Dashboard','Repository reference; live GitHub credentials not checked.','https://github.com/Anchorcore360/rrta-mobile'),
       row('expo','Expo / EAS','iOS & Android updates','Dashboard','Check updates, build channels and releases in Expo.','https://expo.dev/'),
       row('apple','App Store Connect','iPhone / TestFlight','Dashboard','Check TestFlight releases and distribution.','https://appstoreconnect.apple.com/'),
-      row('protrainings','Pro-Trainings','SCORM online learning','Manual check','Existing course package and reporting workflow; supplier API not verified.',null),
-      row('staffology','Staffology','HR / workforce data','Manual check','Import and future integration review; live HR API not verified.',null)
+      row('protrainings','Pro-Trainings','SCORM online learning','Manual check','Existing course package and reporting workflow; supplier API not verified.','https://www.protrainings.uk/login'),
+      row('staffology','Staffology','HR / workforce data','Manual check','Import and future integration review; live HR API not verified.','https://app.staffologyhr.co.uk/portal/')
     ]});
   };
 }

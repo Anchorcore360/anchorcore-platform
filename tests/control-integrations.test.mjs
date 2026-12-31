@@ -48,3 +48,14 @@ test('rejected or rate-limited provider requests not labeled verified',async()=>
   assert.equal(body.services.find(x=>x.id==='openai').status,'Credential rejected');
   assert.equal(body.services.find(x=>x.id==='resend').status,'Rate limited');
 });
+test('directory exposes only validated account email and fixed links to entitled admin',async()=>{
+  const handler=makeIntegrationsHandler({fetcher:async()=>Response.json(true),getEnv:name=>name==='RRTA_SERVICE_ACCOUNT_DIRECTORY'?JSON.stringify({github:{email:'owner@example.org',verifiedAt:'2026-12-31',password:'hidden-password',url:'https://evil.example'},expo:{email:'invalid email'},unknown:{email:'hidden@example.org'}}):''});
+  const body=await(await handler(request())).json();
+  assert.equal(body.accounts.length,9);
+  const github=body.accounts.find(x=>x.id==='github');
+  assert.equal(github.email,'owner@example.org');
+  assert.equal(github.verifiedAt,'2026-12-31');
+  assert.equal(github.url,'https://github.com/Anchorcore360/anchorcore-platform');
+  assert.equal(body.accounts.find(x=>x.id==='expo').email,null);
+  assert.doesNotMatch(JSON.stringify(body),/hidden|evil.example/);
+});

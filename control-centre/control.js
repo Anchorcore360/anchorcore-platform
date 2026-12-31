@@ -244,7 +244,10 @@
     if(!response.ok)throw Object.assign(Error('Connection check unavailable'),{status:response.status});
     const result=await response.json();if(stamp!==epoch||!active)return;
     out.append(create('p','Checked '+date(result.checkedAt)+' · Read-only checks. Refresh to run again. No emails or AI generations are triggered. API keys and billing settings stay in provider dashboards.','muted'));
-    const allowed=new Set(['https://supabase.com/dashboard/project/qgbpotjqggeodxqcwkgj','https://app.netlify.com/projects/rrtalearningplatform/deploys','https://platform.openai.com/api-keys','https://resend.com/domains','https://github.com/Anchorcore360/anchorcore-platform','https://github.com/Anchorcore360/rrta-mobile','https://expo.dev/','https://appstoreconnect.apple.com/']);
+    const allowed=new Set(['https://supabase.com/dashboard/project/qgbpotjqggeodxqcwkgj','https://app.netlify.com/projects/rrtalearningplatform/deploys','https://platform.openai.com/api-keys','https://resend.com/domains','https://github.com/Anchorcore360/anchorcore-platform','https://github.com/Anchorcore360/rrta-mobile','https://expo.dev/','https://appstoreconnect.apple.com/','https://www.protrainings.uk/login','https://app.staffologyhr.co.uk/portal/']);
+    out.append(create('h2','Service account directory','section-title'),create('p','Confirmed connected-account emails only; unconfirmed accounts are labelled. Links open the provider’s own portal; sign in there if required. No passwords or API keys.','muted'));
+    out.append(table(['Service','Project / workspace','Account email','Access'],(result.accounts||[]).map(x=>[x.name,x.workspace,x.email?(x.email+(x.verifiedAt?' · confirmed '+x.verifiedAt:'')):'Not confirmed',allowed.has(x.url)?link('Open / sign in',x.url):'—'])));
+    out.append(create('h2','Connection checks','section-title'));
     out.append(table(['Service','Purpose','Status','Connection check','Manage'],result.services.map(x=>[x.name,x.purpose,create('span',x.status,'ai-check-status '+(x.status==='Verified'?'pass':['Dashboard','Manual check'].includes(x.status)?'info':'review')),x.detail,allowed.has(x.url)?link('Open dashboard',x.url):'—'])));
   }
   async function loadOperations(){
