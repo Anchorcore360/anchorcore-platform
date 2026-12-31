@@ -8,3 +8,29 @@
 .ai-check-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:13px 0;border-top:1px solid var(--border)}.ai-check-row p{margin:4px 0 0}.ai-check-status{border-radius:6px;padding:5px 9px;font-size:12px;font-weight:700;white-space:nowrap}.ai-check-status.pass{background:#e5f4eb;color:#236239}.ai-check-status.review{background:#fff1db;color:#835215}.ai-check-status.info{background:#edf0f4;color:#455364}.ai-comparison{margin-top:22px}.ai-comparison .table-wrap table{min-width:440px}.ai-allowance{font-weight:650;background:#f3f4f6;padding:10px 12px;border-radius:8px}.ai-history-item{border-top:1px solid var(--border);padding:14px 0;margin-top:0}.ai-history-item p{margin-bottom:0}
 
 .ai-monitor-state{font-weight:750;padding:12px 14px;border-radius:8px}.ai-monitor-state.pass{background:#e5f4eb;color:#236239}.ai-monitor-state.review{background:#fff1db;color:#835215}
+
+/* Shared Rapid Academy identity, matched to portal-navigation.css. */
+:root{--red:#a30d1b;--border:#e5e7eb;--rail-width:68px;--header-height:76px;color:#1e293b;background:#f4f6f8}
+header{min-height:var(--header-height);height:var(--header-height);background:linear-gradient(180deg,#151a22,#1e2530);padding:0 24px 0 10px;gap:12px}
+.brand{min-width:0;gap:15px}.brand-logo{display:block;width:120px;height:64.4px;object-fit:contain;flex:none}.brand strong{font-size:19px;letter-spacing:0;line-height:1.25}.brand span{font-size:12px;color:#d1d5db}.brand>div{min-width:0}
+header button{white-space:nowrap;flex:none;border-color:#64748b}
+.workspace{grid-template-columns:var(--rail-width) minmax(0,1fr);min-height:calc(100dvh - var(--header-height));position:relative;align-items:start}
+.control-sidebar{position:sticky;top:0;z-index:10;width:var(--rail-width);height:calc(100dvh - var(--header-height));min-height:0;background:linear-gradient(180deg,#151a22,#1e2530);overflow:hidden;display:flex;flex-direction:column;transition:width .16s ease;box-shadow:2px 0 6px #11182712}
+.control-sidebar.expanded{width:min(258px,calc(100vw - 16px));box-shadow:6px 0 20px #11182724}
+.nav-toggle{position:relative;flex:none;height:68px;min-height:68px;border:0;border-radius:0;background:transparent;color:#fff;padding:0;overflow:hidden}
+.nav-toggle:hover{background:#ffffff08}
+.rrta-rail-mark{position:absolute;width:44px;height:44px;left:4px;top:12px;background-image:url('../assets/rrta-academy-sidebar.webp');background-repeat:no-repeat;background-size:120px 64.4px;background-position:-5.6px -6.8px}
+.rrta-rail-full-logo{display:none;position:absolute;inset:0;background-image:url('../assets/rrta-academy-sidebar.webp');background-repeat:no-repeat;background-size:auto 68px;background-position:8px center}
+.expanded .rrta-rail-mark{display:none}.expanded .rrta-rail-full-logo{display:block}
+#nav{background:transparent;display:flex;flex-direction:column;gap:4px;padding:6px 8px 18px;overflow-y:auto;overflow-x:hidden;scrollbar-width:thin;min-height:0}
+#nav button{display:flex;align-items:center;gap:13px;min-height:44px;width:100%;padding:10px 14px;border:none;border-radius:7px;color:#e2e8f0;background:transparent;font-size:13px;font-weight:600;text-align:left;white-space:normal}
+#nav button:hover{background:#ffffff12}#nav button[aria-current=page]{background:#a30d1b;color:white}
+#nav button svg{flex:none;width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+#nav button:focus-visible,.nav-toggle:focus-visible{outline:2px solid white;outline-offset:-3px}
+.nav-label,.nav-group-label{display:none}.expanded .nav-label{display:block;line-height:1.25}.nav-group-label{color:#a4afbf;font-weight:600;font-size:10px;text-transform:uppercase;letter-spacing:.075em;padding:12px 12px 5px;white-space:nowrap}.expanded .nav-group-label{display:block}
+.content{min-width:0;padding:28px clamp(16px,3vw,36px);overflow-wrap:anywhere}
+.panel,.card{border-color:var(--border);border-radius:12px;box-shadow:0 1px 3px #0f172a08}.tiles .card{margin:0}.heading h1{color:#1e293b}.eyebrow{color:#64748b}.metric{color:#1e293b}
+@media(max-width:800px){header{padding:0 12px 0 4px}.brand{gap:9px}.brand-logo{width:100px;height:54px}.brand strong{font-size:16px}.brand span{font-size:11px}.workspace{grid-template-columns:var(--rail-width) minmax(0,1fr)}.content{padding:20px 14px}.tiles{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}.heading button{padding:8px 10px}}
+@media(max-width:480px){:root{--rail-width:60px;--header-height:68px}header{gap:7px}.brand-logo{width:84px;height:46px}.brand strong{font-size:15px}.brand span{display:none}header button{font-size:13px;padding:8px 10px}.nav-toggle{height:60px;min-height:60px}.rrta-rail-mark{top:8px}.rrta-rail-full-logo{background-size:auto 60px}#nav{padding:6px}#nav button{padding:10px 12px}.content{padding:16px 10px}.heading h1{font-size:25px;line-height:1.12}.heading .eyebrow{font-size:10px}.tiles{grid-template-columns:1fr}.tiles .card{padding:14px}.heading{gap:6px}.panel,.card{padding:14px}.row label{min-width:0;flex-basis:100%}.work-head,.service-row,.ai-check-row{flex-wrap:wrap}}
+@media(min-width:481px) and (max-width:650px){.tiles{grid-template-columns:1fr 1fr}}
+@media(prefers-reduced-motion:reduce){.control-sidebar{transition:none}}

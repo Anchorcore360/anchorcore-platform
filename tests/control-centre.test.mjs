@@ -143,3 +143,18 @@ test('system health does not imply external monitoring or backup verification',(
   assert.match(js,/rrta_control_system_health/);
 });
 
+
+test('Control Centre reuses the Academy logo and accessible compact navigation',()=>{
+  assert.match(html,/src="\.\.\/assets\/rrta-academy-sidebar\.webp"/);
+  assert.doesNotMatch(html,/class="mark">R</);
+  assert.match(css,/\.control-sidebar\.expanded\{width:min\(258px/);
+  assert.match(css,/--rail-width:68px/);
+  assert.match(css,/background-image:url\('\.\.\/assets\/rrta-academy-sidebar\.webp'\)/);
+  for(const page of ['overview','users','usage','learning','policies','security','health','ai','development']){
+    assert.match(html,new RegExp('data-section="'+page+'" aria-label="[^"]+"'));
+  }
+  assert.match(html,/id="navToggle"[^>]*aria-controls="nav" aria-expanded="false"/);
+  assert.match(js,/pointerenter/);
+  assert.match(js,/e\.key==='Escape'/);
+  assert.match(js,/filter='';setNavExpanded\(false\);render\(\)/);
+});

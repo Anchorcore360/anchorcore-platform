@@ -14,7 +14,7 @@
   const setupTokens=['invite','recovery'].includes(callbackType)&&callback.has('access_token')&&callback.has('refresh_token') ? {access_token:callback.get('access_token'),refresh_token:callback.get('refresh_token')} : null;
   if(callback.has('access_token')||callback.has('refresh_token')||callback.has('error')) history.replaceState(null,'',window.location.pathname+window.location.search);
   callback.delete('access_token');callback.delete('refresh_token');
-  function failGate(text){setupAuthorized=false;$('passwordSetup').hidden=true;$('setupPassword').reset();active=false;epoch++;$('workspace').hidden=true;$('output').replaceChildren();$('gate').hidden=false;$('login').hidden=false;$('mfa').hidden=true;$('qr').hidden=true;$('qr').removeAttribute('src');$('secret').hidden=true;$('secret').textContent='';$('verify').reset();$('verify').hidden=true;$('signout').hidden=true;message('gateStatus',text,true);}
+  function failGate(text){setNavExpanded(false);setupAuthorized=false;$('passwordSetup').hidden=true;$('setupPassword').reset();active=false;epoch++;$('workspace').hidden=true;$('output').replaceChildren();$('gate').hidden=false;$('login').hidden=false;$('mfa').hidden=true;$('qr').hidden=true;$('qr').removeAttribute('src');$('secret').hidden=true;$('secret').textContent='';$('verify').reset();$('verify').hidden=true;$('signout').hidden=true;message('gateStatus',text,true);}
   async function signOut(text='Signed out.'){failGate(text);if(client)await client.auth.signOut({scope:'local'}).catch(()=>{});}
   if(!window.supabase?.createClient){failGate('Secure sign-in library could not load. Please reload.');return;}
   // Separate, memory-only admin session: never reuse a workforce login or store admin tokens on the device.
@@ -81,7 +81,21 @@
   setInterval(()=>{if((active||!$('signout').hidden)&&Date.now()-last>15*60*1000)void signOut('Session locked after inactivity.');},15000);
   window.addEventListener('pagehide',()=>{$('output').replaceChildren();});
   window.addEventListener('pageshow',e=>{if(e.persisted)void signOut('Sign in again.');});
-  $('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-section]');if(!b||!active)return;section=b.dataset.section;filter='';render();});
+  // Academy-style icon rail; expansion overlays the content without shifting it.
+  function setNavExpanded(expanded){
+    $('controlSidebar').classList.toggle('expanded',expanded);
+    $('navToggle').setAttribute('aria-expanded',String(expanded));
+    $('navToggle').setAttribute('aria-label',expanded?'Collapse navigation':'Expand navigation');
+  }
+  const sidebar=$('controlSidebar');
+  $('navToggle').addEventListener('click',()=>setNavExpanded(!$('controlSidebar').classList.contains('expanded')));
+  sidebar.addEventListener('pointerenter',e=>{if(active&&e.pointerType==='mouse')setNavExpanded(true);});
+  sidebar.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')setNavExpanded(false);});
+  sidebar.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible')&&e.target!==$('navToggle'))setNavExpanded(true);});
+  sidebar.addEventListener('focusout',e=>{if(!sidebar.contains(e.relatedTarget))setNavExpanded(false);});
+  document.addEventListener('pointerdown',e=>{if(!sidebar.contains(e.target))setNavExpanded(false);});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sidebar.classList.contains('expanded')){setNavExpanded(false);$('navToggle').focus();}});
+  $('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-section]');if(!b||!active)return;section=b.dataset.section;filter='';setNavExpanded(false);render();});
   $('refresh').onclick=()=>render();
   function card(title,body){const c=create('div',undefined,'card');c.append(create('h2',title),create('p',body,'muted'));return c;}
   function table(headers,rows){const w=create('div',undefined,'table-wrap'),t=create('table'),head=create('thead'),hr=create('tr');for(const h of headers)hr.append(create('th',h));head.append(hr);t.append(head);const body=create('tbody');for(const row of rows){const tr=create('tr');for(const v of row){const td=create('td');if(v instanceof Node)td.append(v);else td.textContent=v??'—';tr.append(td);}body.append(tr);}t.append(body);w.append(t);return w;}
