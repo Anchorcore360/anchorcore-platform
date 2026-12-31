@@ -137,6 +137,8 @@
     const c=card('Development tools','Open the existing source repositories and ChatGPT to work on selected items. Use AI security & maintenance for an on-demand review. No automatic deployments.');c.append(link('Open ChatGPT','https://chatgpt.com/'),create('p'),link('Desktop repository','https://github.com/Anchorcore360/anchorcore-platform'),create('p'),link('Mobile repository','https://github.com/Anchorcore360/rrta-mobile'));out.append(c);
   }
   async function renderAi(out,stamp){
+    const monitorPanel=card('Scheduled availability checks','Read-only checks run every six hours (UTC) without OpenAI requests. They test public page responses and the Auth endpoint, not real login attempts, full application functionality or complete uptime.');
+    const monitorBody=create('div');monitorBody.append(create('p','Checking scheduled monitoring…','muted'));monitorPanel.append(monitorBody);
     const statusPanel=card('Current system checks','These checks use the existing protected database health request, not AI. They do not assess the entire platform.');
     const checks=create('div'),comparison=create('div',undefined,'ai-comparison');
     statusPanel.append(checks,comparison);
@@ -144,9 +146,9 @@
     const state=create('p','Checking review availability…','muted'),report=create('div',undefined,'ai-result'),history=create('div',undefined,'card');
     const allowance=create('p','Daily review allowance: checking…','ai-allowance');
     const run=button('Run AI review',()=>request('POST'),'primary');run.disabled=true;
-    panel.append(allowance,create('p','Four review attempts per UTC day, including unsuccessful attempts. There is no automatic AI monitoring or repair.','muted'),run,state,report);
+    panel.append(allowance,create('p','Four review attempts per UTC day, including unsuccessful attempts. There is no automatic AI monitoring or repair. Scheduled availability checks do not call OpenAI.','muted'),run,state,report);
     history.append(create('h2','Recent AI reviews'),create('p','Loading review history…','muted'));
-    out.append(statusPanel,panel,history);
+    out.append(monitorPanel,statusPanel,panel,history);
     const followup=card('Maintenance checklist','These checks need an authorised person to review the linked service. They are not automatically tested by the AI.');
     const tools=[
       ['Supabase security advisor','Review security advisor findings and access policies.','https://supabase.com/dashboard/project/qgbpotjqggeodxqcwkgj/advisors/security'],
@@ -158,7 +160,22 @@
     ];
     for(const [label,description,url] of tools){const row=create('div',undefined,'service-row');const info=create('div');info.append(create('strong',label),create('p',description,'muted'));row.append(info,link('Open service',url));followup.append(row);}
     out.append(followup);
+    function drawMonitor(m){
+      monitorBody.replaceChildren();
+      if(m.status==='Unavailable'){monitorBody.append(create('p','Monitoring data unavailable. Check Netlify scheduled function logs.','muted'));return;}
+      if(!m.latest){monitorBody.append(create('p','Awaiting first scheduled check. No availability results have been recorded yet.','muted'));return;}
+      const state=m.status==='Stale'?'Stale – scheduled check is overdue':m.status==='Review'?'Review – at least one probe needs attention':'Latest sampled checks passed';
+      monitorBody.append(create('p',state,'ai-monitor-state '+(m.status==='Pass'?'pass':'review')),create('p','Last sampled '+date(m.latest.checkedAt)+' (UK).','muted'));
+      for(const f of m.latest.checks){
+        const row=create('div',undefined,'ai-check-row'),info=create('div');
+        info.append(create('strong',f.label),create('p',f.detail+' · '+f.durationMs+' ms','muted'));
+        row.append(info,create('span',f.status,'ai-check-status '+(f.status==='Pass'?'pass':'review')));monitorBody.append(row);
+      }
+      const recent=create('details');recent.append(create('summary','Seven-day monitoring summary'),create('p',m.runCount+' of up to '+m.expectedRuns+' scheduled samples recorded; '+m.failedRuns+' sample(s) contained a check needing review. Missing samples are not counted as passes.','muted'),table(['Sample (UK)','Result'],m.history.map(x=>[date(x.checkedAt),x.review?x.review+' check(s) to review':'All sampled checks passed'])));
+      monitorBody.append(recent,create('p','Alerts are displayed here only; email alerts and backup, storage and deployment-log monitoring are not enabled.','muted'));
+    }
     function draw(dataBody){
+      if(dataBody.monitor)drawMonitor(dataBody.monitor);
       if(dataBody.health&&Array.isArray(dataBody.findings)){
         checks.replaceChildren(create('p','Checked '+date(dataBody.checkedAt)+' (UK) · point-in-time snapshot','muted'));
         for(const f of dataBody.findings){

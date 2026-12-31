@@ -1,3 +1,4 @@
+import {monitorSummary} from './monitor.mjs';
 // No arbitrary prompts or employee records. Access is checked with the existing
 // MFA-protected database RPC, using the caller's own bearer token.
 const DB='https://qgbpotjqggeodxqcwkgj.supabase.co';
@@ -46,7 +47,7 @@ export function sanitiseHealth(raw){
   if(result.private_table_issues>result.private_tables||result.private_tables===0)throw Error('Unexpected table check');
   return result;
 }
-export function makeReviewHandler({fetcher=fetch,getKey,getStore,now=()=>new Date()}){
+export function makeReviewHandler({fetcher=fetch,getKey,getStore,getMonitorStore,now=()=>new Date()}){
   return async req=>{
     if(!['GET','POST'].includes(req.method))return json({error:'Method not allowed.'},405);
     const token=req.headers.get('authorization');
@@ -65,6 +66,7 @@ export function makeReviewHandler({fetcher=fetch,getKey,getStore,now=()=>new Dat
       const store=getStore();
       if(req.method==='GET'){
         const snapshot={health,findings:healthFindings(health),checkedAt:instant.toISOString()};
+        if(getMonitorStore){try{snapshot.monitor=await monitorSummary(getMonitorStore(),instant);}catch{snapshot.monitor={status:'Unavailable'};}}
         try{return json({...await readState(store,instant),...snapshot,configured:!!getKey()});}
         catch{return json({...snapshot,latest:null,history:[],dailyLimit,remaining:null,configured:false,storageUnavailable:true});}
       }

@@ -6,3 +6,5 @@
 .ai-result{margin-top:20px;border-top:1px solid var(--border);padding-top:18px}.ai-review-text{white-space:pre-wrap;overflow-wrap:anywhere}.ai-result:empty{display:none}
 
 .ai-check-row{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:13px 0;border-top:1px solid var(--border)}.ai-check-row p{margin:4px 0 0}.ai-check-status{border-radius:6px;padding:5px 9px;font-size:12px;font-weight:700;white-space:nowrap}.ai-check-status.pass{background:#e5f4eb;color:#236239}.ai-check-status.review{background:#fff1db;color:#835215}.ai-check-status.info{background:#edf0f4;color:#455364}.ai-comparison{margin-top:22px}.ai-comparison .table-wrap table{min-width:440px}.ai-allowance{font-weight:650;background:#f3f4f6;padding:10px 12px;border-radius:8px}.ai-history-item{border-top:1px solid var(--border);padding:14px 0;margin-top:0}.ai-history-item p{margin-bottom:0}
+
+.ai-monitor-state{font-weight:750;padding:12px 14px;border-radius:8px}.ai-monitor-state.pass{background:#e5f4eb;color:#236239}.ai-monitor-state.review{background:#fff1db;color:#835215}
