@@ -16,7 +16,7 @@ test('all privileged database methods use membership and MFA gate',()=>{
 });
 test('no anonymous grants or direct private table access',()=>{
   assert.match(sql,/revoke all on all tables in schema rrta_control_private from public, anon, authenticated/);
-  assert.equal((sql.match(/enable row level security/g)||[]).length,3);
+  assert.equal((sql.match(/enable row level security/g)||[]).length,4);
   assert.equal((sql.match(/create function public\..*security invoker/g)||[]).length,5);
   assert.doesNotMatch(sql,/grant[^;]*to anon/i);
 });
@@ -28,9 +28,9 @@ test('workforce control protects admins and only toggles standard roles',()=>{
   assert.doesNotMatch(sql,/update auth\.users|set role=/i);
 });
 test('report excludes test courses and uses distinct started learners',()=>{
-  assert.match(sql,/where c\.is_test is false group by/);
+  assert.match(sql,/where c\.is_test is false/);
   assert.match(sql,/Europe\/London/);
-  assert.match(sql,/count\(distinct a\.learner_id\)/);
+  assert.match(sql,/count\(distinct learner_id\)/);
 });
 test('browser defaults to locked, uses non-persistent admin session and safe DOM output',()=>{
   assert.match(html,/id="workspace"[^>]*hidden/);
@@ -45,4 +45,31 @@ test('no live policy publication, no implicit access provisioning',()=>{
   assert.match(js,/These are not published to the workforce/);
   assert.match(sql,/where id=p_id and version=p_version/);
   assert.doesNotMatch(sql,/anchorcore360@/i);
+});
+
+test('activity is based on recorded milestones, latest sign-ins and bounded dates',()=>{
+  assert.match(sql,/p_to-p_from > 366/);
+  assert.match(sql,/u.last_sign_in_at >= period_start/);
+  assert.match(sql,/Learning started/);
+  assert.match(sql,/Learning completed/);
+  assert.match(sql,/limit 1000/);
+  assert.doesNotMatch(sql,/l\.details|a\.suspend_data/);
+  assert.match(js,/not every login/);
+});
+test('provider totals deduplicate learners across courses and exports identify reporting dates',()=>{
+  assert.match(sql,/from records group by provider/);
+  assert.match(sql,/count\(distinct learner_id\) filter\(where completed\)/);
+  assert.match(js,/Period start \(UK\)/);
+  assert.match(js,/Export provider totals/);
+});
+test('policy saves preserve revision body and do not overwrite history',()=>{
+  assert.match(sql,/primary key\(policy_id,version\)/);
+  assert.match(sql,/insert into rrta_control_private\.policy_revisions/);
+  assert.match(js,/Version history/);
+});
+test('expiry, enhanced protected accounts, and session audit deduplication are checked',()=>{
+  assert.match(sql,/s.not_after is null or s.not_after > now\(\)/);
+  assert.match(sql,/pa.academy_admin or pa.manage_users or pa.compliance_all/);
+  assert.match(sql,/create unique index control_signin_once/);
+  assert.match(sql,/on conflict do nothing/);
 });
