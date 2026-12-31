@@ -1,3 +1,4 @@
+-- Baseline migration test only; after control-centre-admin-isolation.sql use control-centre-isolation-rollback.sql.
 -- Run only as trusted database administrator on an empty control-centre membership table. All test changes are rolled back. Simulated JWT claims are not a real MFA challenge.
 begin;
 do $$
