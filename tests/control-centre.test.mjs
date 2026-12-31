@@ -73,3 +73,13 @@ test('expiry, enhanced protected accounts, and session audit deduplication are c
   assert.match(sql,/create unique index control_signin_once/);
   assert.match(sql,/on conflict do nothing/);
 });
+
+test('invitation setup uses an existing session, checks membership and strips tokens from URL',()=>{
+  assert.match(js,/\['invite','recovery'\]\.includes\(callbackType\)/);
+  assert.match(js,/history\.replaceState/);
+  assert.match(js,/client\.auth\.setSession\(setupTokens\)/);
+  assert.match(js,/client\.auth\.updateUser\(\{password\}\)/);
+  assert.match(js,/if\(!setupAuthorized\|\|signInBusy\)return/);
+  assert.match(html,/minlength="14"/);
+  assert.doesNotMatch(js,/signUp\(/);
+});
