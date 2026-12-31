@@ -70,3 +70,16 @@ test('cost register distinguishes budgets, price references and missing invoices
   assert.equal(b.costs.length,11);assert.equal(b.costs.find(x=>x.id==='openai').status,'Budget limit · user configured');
   assert.match(b.costs.find(x=>x.id==='chatgpt').detail,/API billed separately/);assert.equal(b.costs.find(x=>x.id==='github').amount,'Not confirmed');
 });
+
+test('reported account costs distinguish previous payments, budgets and unverified ongoing fees',async()=>{
+  const {handler}=mock();const b=await(await handler(request())).json();
+  const by=Object.fromEntries(b.costs.map(x=>[x.id,x]));
+  assert.match(by.github.detail,/\$10 Codespaces budget, \$0 spend shown at that time/);
+  assert.equal(by.github.amount,'Not confirmed');
+  assert.equal(by.expo.status,'Past payments reported');
+  assert.equal(by.microsoft365.status,'No ongoing cost reported');
+  assert.equal(by.resend.status,'Login exists · no paid plan reported');
+  for(const id of ['expo','microsoft365','resend'])assert.equal(by[id].amount,'Not confirmed');
+  assert.match(by.chatgpt.detail,/500 ChatGPT\/Codex credits/);
+  assert.match(by.openai.detail,/\$30 prepaid API credit/);
+});

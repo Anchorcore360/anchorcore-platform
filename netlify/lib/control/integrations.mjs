@@ -14,7 +14,7 @@ const directory=[
   ['microsoft365','Microsoft 365','Microsoft account · productivity tools','https://www.microsoft365.com/'],
   ['chatgpt','ChatGPT Plus','Personal subscription · development','https://chatgpt.com/'],
   ['openai','OpenAI','RRTA – AI Security & Maintenance','https://platform.openai.com/api-keys'],
-  ['resend','Resend','Email delivery · account to confirm','https://resend.com/domains'],
+  ['resend','Resend','Email delivery · login exists (user reported)','https://resend.com/domains'],
   ['protrainings','Pro-Trainings','SCORM / training supplier','https://www.protrainings.uk/login'],
   ['staffology','Staffology HR','HR / workforce · tenant to confirm','https://app.staffologyhr.co.uk/portal/']
 ];
@@ -34,10 +34,13 @@ function accountDirectory(raw){
 const costInfo={
   supabase:['From $25/month','Published base · Pro confirmed','Organisation plan, shared project costs and extras may apply.','https://supabase.com/pricing'],
   netlify:['From $20/month','Published base · Pro confirmed','Team plan; credit tier, top-ups and RRTA allocation not verified.','https://www.netlify.com/pricing/'],
-  expo:['Not confirmed','Plan not confirmed','Published Free $0, Starter $19/month, Production $199/month; usage extra on paid plans.','https://expo.dev/pricing'],
+  github:['Not confirmed','Budget set · payment unverified','29 Dec: $10 Codespaces budget, $0 spend shown at that time. Current usage and any actual payment not verified. Budget is not a charge.',null],
+  expo:['Not confirmed','Past payments reported','Prior Expo payments reported by owner on 31 Dec. Amount, billing frequency and current EAS plan need invoice confirmation.','https://expo.dev/pricing'],
+  microsoft365:['Not confirmed','No ongoing cost reported','Owner believes there is no ongoing Microsoft 365 cost as of 31 Dec. Verify subscription and renewal status before recording £0.',null],
+  resend:['Not confirmed','Login exists · no paid plan reported','Owner reports an existing login but no paid subscription as of 31 Dec. Actual usage, billing and API configuration are not verified.',null],
   apple:['$99/year','Published reference','Apple Developer Program published US annual fee; actual UK amount and renewal date not confirmed.','https://developer.apple.com/programs/'],
-  chatgpt:['$20/month','Published reference · Plus','Actual local subscription fee and any extra credits not confirmed; API billed separately.','https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus'],
-  openai:['$5/month','Budget limit · user configured','Project limit shown on 31 Dec; not actual usage or a guaranteed exact cutoff.','https://platform.openai.com/settings/organization/billing/overview'],
+  chatgpt:['$20/month','Published reference · Plus','Actual local subscription fee not confirmed; owner reported purchasing 500 ChatGPT/Codex credits on 29 Dec. Credit purchases are separate from subscriptions; API billed separately.','https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus'],
+  openai:['$5/month','Budget limit · user configured','Project limit shown on 31 Dec; not actual usage or a guaranteed exact cutoff. Separate $30 prepaid API credit was reported in earlier setup; invoice not checked.','https://platform.openai.com/settings/organization/billing/overview'],
   protrainings:['£6,000/year','Previously reported quote','Not an invoice or confirmed contract; verify with supplier.',null]
 };
 const costRegister=()=>directory.map(([id,name,,url])=>{
