@@ -10,13 +10,13 @@ The responsive admin page is at /control-centre/ on the existing web host. It is
 - Confirm the authenticator enrolment/challenge works on physical devices. Keep MFA recovery documented offline. Verify the admin user's access is revoked immediately by disabling membership, including on existing sessions.
 - Stage deployment on the existing host, validate desktop/mobile views, then publish only after approval. Pin/check Supabase browser-library bytes; the page fails closed if the library or gated RPC fails.
 - The user management switch mirrors the existing portal login flag and does not invalidate existing access tokens or establish universal backend blocking. Do not represent it as full account suspension. Full account lifecycle and server-side revocation need a reviewed common authorization standard.
-- Audit data is limited to the existing audit log and actions through this centre. The existing audit table was empty during inspection; app-wide event capture, privacy approval, retention pruning and reporting-period validation are separate steps.
-- Report excludes test courses and uses UK dates; counts are per course assignment record. Distinct started learners are per course, not supplier billable distinct learners across courses. Confirm ProTrainings contractual report fields before using externally.
-- Policy drafts are separate and not automatically published or linked to first-login enforcement. Existing HR/IT approval process remains.
+- Activity uses existing audit records, the latest sign-in per workforce account, non-test learning assignment milestones and control centre actions. Date filtering uses Europe/London dates; the display is capped at the latest 1,000 events and reports the total before truncation. No new workforce tracking is installed. Complete historical sign-ins, app interaction tracking and retention policy remain separate steps.
+- Report excludes test courses and uses UK dates; counts are per course assignment record. Provider totals deduplicate learner IDs separately for starts and completions across that provider’s courses; course details count unique starts per course. CSV files include the selected date range. These are not necessarily billable counts. Confirm ProTrainings contractual report fields before using externally.
+- Policy drafts retain revisions with optimistic concurrency and show the latest 20 versions. They are separate and not automatically published or linked to first-login enforcement. Existing HR/IT approval process remains.
 - Development contains links only, no embedded AI API, credentials, write privileges or deployment automation. Any live AI integration needs separate explicit consent for costs and data handling.
 
 ## Tests
-`node --test tests/control-centre.test.mjs` covers source-level safety invariants. Actual database execution, MFA, physical device visual tests and live deployment remain required before activation.
+`node --test tests/control-centre.test.mjs` covers 10 source-level safety invariants. Actual database execution, MFA, physical device visual tests and live deployment remain required before activation.
 
 ## Rollback
 Remove the staged page and public RPC wrapper grants first if withdrawing access; disable administrator memberships. Keep audit history pending approved retention rather than deleting records. Existing workforce tables and authentication remain unchanged by initial migration.
