@@ -1,0 +1,82 @@
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const sections = {overview:'Overview',users:'User management',usage:'Usage & audit',learning:'Learning reports',policies:'Policies',security:'Security',development:'Development'};
+  const create = (tag, text, cls) => {const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+  const message=(id,text='',bad=false)=>{$(id).textContent=text;$(id).classList.toggle('error',bad);};
+  const date=(v)=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Europe/London'}):'—';
+  const day=(d)=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).format(d);
+  const now=new Date();let from=day(new Date(now.getTime()-30*86400000)),to=day(now),section='overview',factorId=null,active=false,epoch=0,client=null,filter='',provider='all';
+  let signInBusy=false;
+  function failGate(text){active=false;epoch++;$('workspace').hidden=true;$('output').replaceChildren();$('gate').hidden=false;$('login').hidden=false;$('mfa').hidden=true;$('qr').hidden=true;$('qr').removeAttribute('src');$('secret').hidden=true;$('secret').textContent='';$('verify').reset();$('verify').hidden=true;$('signout').hidden=true;message('gateStatus',text,true);}
+  async function signOut(text='Signed out.'){failGate(text);if(client)await client.auth.signOut({scope:'local'}).catch(()=>{});}
+  if(!window.supabase?.createClient){failGate('Secure sign-in library could not load. Please reload.');return;}
+  // Separate, memory-only admin session: never reuse a workforce login or store admin tokens on the device.
+  client=window.supabase.createClient('https://qgbpotjqggeodxqcwkgj.supabase.co','sb_publishable_J1yPM1Hi7INCX2m7rp3PdA_JdQ46FRS',{auth:{persistSession:false,autoRefreshToken:true,detectSessionInUrl:false,storageKey:'rrta-system-control'}});
+  async function rpc(name,args={}){const {data,error}=await client.rpc(name,args);if(error)throw error;return data;}
+  function clearMfa(){factorId=null;$('qr').hidden=true;$('qr').removeAttribute('src');$('secret').hidden=true;$('secret').textContent='';$('verify').reset();$('verify').hidden=true;$('enrol').hidden=true;}
+  async function checkAccess(){
+    if(await rpc('rrta_control_entitled')!==true)throw Error('This account is not authorised for the control centre.');
+    const {data,error}=await client.auth.mfa.getAuthenticatorAssuranceLevel();if(error)throw error;
+    if(data.currentLevel==='aal2'){
+      await rpc('rrta_control_log_access');
+      active=true;clearMfa();$('gate').hidden=true;$('workspace').hidden=false;$('signout').hidden=false;await render();return;
+    }
+    $('login').hidden=true;$('mfa').hidden=false;$('signout').hidden=false;clearMfa();
+    const f=await client.auth.mfa.listFactors();if(f.error)throw f.error;
+    const verified=f.data.totp.find(x=>x.status==='verified');
+    if(verified){factorId=verified.id;$('mfaHelp').textContent='Enter the code from your authenticator app.';$('verify').hidden=false;}
+    else{$('mfaHelp').textContent='Set up an authenticator app on your phone. Do not share the setup key.';$('enrol').hidden=false;}
+  }
+  $('login').addEventListener('submit',async e=>{
+    e.preventDefault();if(signInBusy)return;signInBusy=true;const b=e.target.querySelector('button');b.disabled=true;message('gateStatus','Checking credentials…');
+    try{const {email,password}=Object.fromEntries(new FormData(e.target));const r=await client.auth.signInWithPassword({email,password});e.target.reset();if(r.error)throw Error('Sign-in failed. Check your email and password.');await checkAccess();message('gateStatus');}
+    catch(err){await signOut(err.message||'Access could not be verified.');}finally{b.disabled=false;signInBusy=false;}
+  });
+  $('enrol').addEventListener('click',async()=>{
+    $('enrol').disabled=true;try{const r=await client.auth.mfa.enroll({factorType:'totp',friendlyName:'RRTA Control Centre'});if(r.error)throw r.error;factorId=r.data.id;
+      const qr=r.data.totp.qr_code;
+      if(typeof qr==='string'&&qr.startsWith('data:image/svg+xml')){$('qr').src=qr;$('qr').hidden=false;}
+      $('secret').textContent='Manual setup key: '+r.data.totp.secret;$('secret').hidden=false;$('verify').hidden=false;$('enrol').hidden=true;message('gateStatus');
+    }catch{message('gateStatus','Authenticator setup failed. Try again or contact the administrator.',true);}finally{$('enrol').disabled=false;}
+  });
+  $('verify').addEventListener('submit',async e=>{
+    e.preventDefault();const b=e.target.querySelector('button');b.disabled=true;
+    try{const code=new FormData(e.target).get('code');const r=await client.auth.mfa.challengeAndVerify({factorId,code});e.target.reset();if(r.error)throw r.error;clearMfa();await checkAccess();message('gateStatus');}catch{message('gateStatus','Verification failed. Enter a fresh authenticator code, or sign out and retry.',true);}finally{b.disabled=false;}
+  });
+  $('signout').onclick=()=>signOut();
+  client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'&&active)failGate('Session ended. Sign in again.');});
+  // Clear rendered data and admin session after inactivity; server additionally checks AAL and membership on every request.
+  let last=Date.now();for(const event of ['pointerdown','keydown'])window.addEventListener(event,()=>{last=Date.now();},{passive:true});
+  setInterval(()=>{if(active&&Date.now()-last>15*60*1000)void signOut('Session locked after inactivity.');},15000);
+  window.addEventListener('pagehide',()=>{$('output').replaceChildren();});
+  window.addEventListener('pageshow',e=>{if(e.persisted)void signOut('Sign in again.');});
+  $('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-section]');if(!b||!active)return;section=b.dataset.section;filter='';render();});
+  $('refresh').onclick=()=>render();
+  function card(title,body){const c=create('div',undefined,'card');c.append(create('h2',title),create('p',body,'muted'));return c;}
+  function table(headers,rows){const w=create('div',undefined,'table-wrap'),t=create('table'),head=create('thead'),hr=create('tr');for(const h of headers)hr.append(create('th',h));head.append(hr);t.append(head);const body=create('tbody');for(const row of rows){const tr=create('tr');for(const v of row){const td=create('td');if(v instanceof Node)td.append(v);else td.textContent=v??'—';tr.append(td);}body.append(tr);}t.append(body);w.append(t);return w;}
+  function button(label,fn,cls){const b=create('button',label,cls);b.type='button';b.onclick=fn;return b;}
+  function field(label,type,value,fn){const l=create('label',label),i=create('input');i.type=type;i.value=value;i.onchange=()=>fn(i.value);l.append(i);return l;}
+  function csvCell(v){let s=String(v??'');if(/^[\s]*[=+@\-]/.test(s)||/^[\r\n\t]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"';}
+  function exportCsv(headers,rows){const text=[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n');const url=URL.createObjectURL(new Blob([text],{type:'text/csv;charset=utf-8'}));const a=create('a');a.href=url;a.download='rrta-learning-'+from+'-'+to+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+  async function render(){
+    if(!active)return;const stamp=++epoch;const page=section;const out=$('output');out.replaceChildren();$('title').textContent=sections[page];document.querySelectorAll('#nav button').forEach(b=>{if(b.dataset.section===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});message('status','Loading…');
+    try{
+      if(page==='security'||page==='development'){
+        // Revalidate before showing even non-sensitive navigation.
+        await rpc('rrta_control_read',{p_section:'overview'});if(stamp!==epoch||!active)return;
+        if(page==='security'){out.append(card('Administrator protection','Separate administrator membership, verified email, authenticator verification and an active session are required for each protected request.'),card('Security review','Security checks are not a certification. Database access reviews, session revocation and incident response should be verified before production rollout.'),card('Usage visibility','The current usage view combines existing audit records and control centre actions. It does not yet capture routine app screens or every sign-in.'));}
+        else{const c=card('Development workspace','Use the existing development workflow. No AI service credentials or production access are embedded here.');for(const [label,url] of [['Open ChatGPT','https://chatgpt.com/'],['Desktop repository','https://github.com/Anchorcore360/anchorcore-platform'],['Mobile repository','https://github.com/Anchorcore360/rrta-mobile']]){const p=create('p'),a=create('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';p.append(a);c.append(p);}out.append(c,card('Release management','Review changes, run tests and approve publication in the existing GitHub and Expo workflow. Deployment controls and live AI integration are not enabled.'));}
+      } else {
+        const args={p_section:page};if(page==='learning'){args.p_from=from;args.p_to=to;}
+        const data=await rpc('rrta_control_read',args);if(stamp!==epoch||!active)return;
+        if(page==='overview'){const tiles=create('div',undefined,'tiles');for(const [key,label] of [['accounts','Sign-in accounts'],['login_enabled','Login switch enabled'],['learning_assignments','Non-test assignments'],['audit_events','Control centre events'],['existing_audit_events','Existing audit events'],['policy_drafts','Policy drafts']]){const c=create('div',undefined,'card');c.append(create('div',label,'muted'),create('div',data[key]??'—','metric'));tiles.append(c);}out.append(tiles);}
+        if(page==='users'){const search=field('Search accounts','search',filter,v=>{filter=v;draw();});const i=search.querySelector('input');i.addEventListener('input',()=>{filter=i.value;draw();});const list=create('div');out.append(search,create('p','Controls the existing portal login switch for ordinary workforce accounts. This does not revoke existing authentication tokens. Protected accounts cannot be changed.','muted'),list);function draw(){const q=filter.toLowerCase();const rows=data.filter(u=>[u.full_name,u.email,u.access_role].some(v=>String(v??'').toLowerCase().includes(q)));list.replaceChildren(table(['Name','Email','Access','Login switch','Action'],rows.map(u=>[u.full_name,u.email,u.access_role,u.login_enabled===null?'Not set':u.login_enabled?'Enabled':'Disabled',u.protected?'Protected':button(u.login_enabled===false?'Enable':'Disable',async()=>{const enable=u.login_enabled===false;if(!confirm((enable?'Enable':'Disable')+' the portal login switch for '+u.full_name+'?'))return;try{await rpc('rrta_control_set_login',{p_user:u.id,p_enabled:enable});await render();}catch{message('status','Change failed or account is protected. Refresh and try again.',true);}})])));}draw();}
+        if(page==='usage'){out.append(create('p','Latest 200 existing audit and control centre events. No sensitive event payloads are displayed.','muted'),table(['Time (UK)','Action','Actor','Source'],data.map(e=>[date(e.created_at),e.action,e.actor,e.source])));}
+        if(page==='learning'){const controls=create('div',undefined,'row');controls.append(field('From','date',from,v=>from=v),field('To','date',to,v=>to=v),button('Apply period',render));const l=create('label','Provider'),s=create('select');for(const p of ['all',...new Set(data.map(r=>r.provider).filter(Boolean))]){const o=create('option',p==='all'?'All providers':p);o.value=p;s.append(o);}s.value=provider;s.onchange=()=>{provider=s.value;draw();};l.append(s);controls.append(l);const list=create('div');out.append(controls,create('p','Non-test courses. Counts are assignment records assigned, started or completed within the selected UK dates; distinct learners started is per course, not a company-wide total. Confirm the supplier contract before submitting.','muted'),list);const headers=['Course','Provider','Supplier reference','Assigned','Started','Completed','Distinct learners started'];function draw(){const rows=data.filter(r=>provider==='all'||r.provider===provider).map(r=>[r.title,r.provider,r.external_course_reference,r.assigned,r.started,r.completed,r.distinct_learners_started]);list.replaceChildren(button('Export CSV',()=>exportCsv(headers,rows)),table(headers,rows));}draw();}
+        if(page==='policies'){out.append(create('p','Working drafts only. These are not published to the workforce and do not change first-login acceptance.','muted'));for(const p of data){const c=create('div',undefined,'card'),ta=create('textarea');ta.value=p.body;ta.maxLength=12000;ta.setAttribute('aria-label',p.title+' draft');c.append(create('h2',p.title),create('p','Draft version '+p.version+' · '+date(p.updated_at),'muted'),ta,button('Save draft',async()=>{try{await rpc('rrta_control_save_policy',{p_id:p.id,p_body:ta.value,p_version:p.version});await render();}catch{message('status','Draft could not be saved. Refresh to check for a newer version.',true);}},'primary'));out.append(c);}}
+      }
+      if(stamp===epoch)message('status','');
+    }catch(err){if(stamp!==epoch||!active)return;out.replaceChildren();if(err.code==='42501'||err.status===401||err.status===403){await signOut('Administrator access expired or was revoked.');}else message('status','Could not load this section. Check the connection or administrator setup and retry.',true);}
+  }
+})();
