@@ -1,0 +1,48 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+const sql=read('db/control-centre-staged.sql'), js=read('control-centre/control.js'), html=read('control-centre/index.html'),css=read('control-centre/control.css');
+test('all privileged database methods use membership and MFA gate',()=>{
+  for(const action of ['read_section','set_login','save_policy','log_access']){
+    const body=sql.split('create function rrta_control_private.'+action+'(')[1].split('$$;')[0];
+    assert.match(body,/perform rrta_control_private\.require_admin\(\)/);
+  }
+  assert.match(sql,/a\.user_id=auth\.uid\(\) and a\.enabled/);
+  assert.match(sql,/s\.id::text=auth\.jwt\(\)->>'session_id'/);
+  assert.match(sql,/coalesce\(auth\.jwt\(\)->>'aal',''\) <> 'aal2'/);
+  assert.match(sql,/email_confirmed_at is not null/);
+  assert.doesNotMatch(sql,/raw_user_meta_data|insert into rrta_control_private\.admins/i);
+});
+test('no anonymous grants or direct private table access',()=>{
+  assert.match(sql,/revoke all on all tables in schema rrta_control_private from public, anon, authenticated/);
+  assert.equal((sql.match(/enable row level security/g)||[]).length,3);
+  assert.equal((sql.match(/create function public\..*security invoker/g)||[]).length,5);
+  assert.doesNotMatch(sql,/grant[^;]*to anon/i);
+});
+test('workforce control protects admins and only toggles standard roles',()=>{
+  assert.match(sql,/p_user=auth\.uid\(\)/);
+  assert.match(sql,/where user_id=p_user/);
+  assert.match(sql,/p\.role='learner' and p\.permission_level='standard'/);
+  assert.match(sql,/set login_enabled=p_enabled/);
+  assert.doesNotMatch(sql,/update auth\.users|set role=/i);
+});
+test('report excludes test courses and uses distinct started learners',()=>{
+  assert.match(sql,/where c\.is_test is false group by/);
+  assert.match(sql,/Europe\/London/);
+  assert.match(sql,/count\(distinct a\.learner_id\)/);
+});
+test('browser defaults to locked, uses non-persistent admin session and safe DOM output',()=>{
+  assert.match(html,/id="workspace"[^>]*hidden/);
+  assert.match(js,/persistSession:false/);
+  assert.match(js,/rrta_control_entitled/);
+  assert.match(js,/data\.currentLevel==='aal2'/);
+  assert.match(js,/textContent/);
+  assert.doesNotMatch(js,/innerHTML|service_role/);
+  assert.match(css,/@media\(max-width:800px\)/);
+});
+test('no live policy publication, no implicit access provisioning',()=>{
+  assert.match(js,/These are not published to the workforce/);
+  assert.match(sql,/where id=p_id and version=p_version/);
+  assert.doesNotMatch(sql,/anchorcore360@/i);
+});
