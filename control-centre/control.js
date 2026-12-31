@@ -7,8 +7,14 @@
   const date=(v)=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Europe/London'}):'—';
   const day=(d)=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(d).map(x=>[x.type,x.value]));return p.year+'-'+p.month+'-'+p.day;};
   const now=new Date();let from=day(new Date(now.getTime()-30*86400000)),to=day(now),section='overview',factorId=null,active=false,epoch=0,client=null,filter='',provider='all';
-  let signInBusy=false;
-  function failGate(text){active=false;epoch++;$('workspace').hidden=true;$('output').replaceChildren();$('gate').hidden=false;$('login').hidden=false;$('mfa').hidden=true;$('qr').hidden=true;$('qr').removeAttribute('src');$('secret').hidden=true;$('secret').textContent='';$('verify').reset();$('verify').hidden=true;$('signout').hidden=true;message('gateStatus',text,true);}
+  let signInBusy=false, setupAuthorized=false;
+  // An invitation/recovery callback is accepted only for an existing, permitted administrator.
+  const callback = new URLSearchParams(window.location.hash.slice(1));
+  const callbackType=callback.get('type');
+  const setupTokens=['invite','recovery'].includes(callbackType)&&callback.has('access_token')&&callback.has('refresh_token') ? {access_token:callback.get('access_token'),refresh_token:callback.get('refresh_token')} : null;
+  if(callback.has('access_token')||callback.has('refresh_token')||callback.has('error')) history.replaceState(null,'',window.location.pathname+window.location.search);
+  callback.delete('access_token');callback.delete('refresh_token');
+  function failGate(text){setupAuthorized=false;$('passwordSetup').hidden=true;$('setupPassword').reset();active=false;epoch++;$('workspace').hidden=true;$('output').replaceChildren();$('gate').hidden=false;$('login').hidden=false;$('mfa').hidden=true;$('qr').hidden=true;$('qr').removeAttribute('src');$('secret').hidden=true;$('secret').textContent='';$('verify').reset();$('verify').hidden=true;$('signout').hidden=true;message('gateStatus',text,true);}
   async function signOut(text='Signed out.'){failGate(text);if(client)await client.auth.signOut({scope:'local'}).catch(()=>{});}
   if(!window.supabase?.createClient){failGate('Secure sign-in library could not load. Please reload.');return;}
   // Separate, memory-only admin session: never reuse a workforce login or store admin tokens on the device.
@@ -29,9 +35,20 @@
     else{$('mfaHelp').textContent='Set up an authenticator app on your phone. Do not share the setup key.';$('enrol').hidden=false;}
   }
   $('login').addEventListener('submit',async e=>{
-    e.preventDefault();if(signInBusy)return;signInBusy=true;const b=e.target.querySelector('button');b.disabled=true;message('gateStatus','Checking credentials…');
+    e.preventDefault();if(signInBusy)return;signInBusy=true;last=Date.now();const b=e.target.querySelector('button');b.disabled=true;message('gateStatus','Checking credentials…');
     try{const {email,password}=Object.fromEntries(new FormData(e.target));const r=await client.auth.signInWithPassword({email,password});e.target.reset();if(r.error)throw Error('Sign-in failed. Check your email and password.');await checkAccess();message('gateStatus');}
     catch(err){await signOut(err.message||'Access could not be verified.');}finally{b.disabled=false;signInBusy=false;}
+  });
+  $('setupPassword').addEventListener('submit',async e=>{
+    e.preventDefault();if(!setupAuthorized||signInBusy)return;
+    const {password,confirmPassword}=Object.fromEntries(new FormData(e.target));
+    if(password.length<14||password!==confirmPassword){message('gateStatus','Passwords must match and contain at least 14 characters.',true);return;}
+    signInBusy=true;const b=e.target.querySelector('button');b.disabled=true;
+    try{if(await rpc('rrta_control_entitled')!==true)throw Error('Administrator access is not authorised.');
+      const r=await client.auth.updateUser({password});if(r.error)throw r.error;
+      e.target.reset();setupAuthorized=false;$('passwordSetup').hidden=true;await checkAccess();message('gateStatus','');
+    }catch{await signOut('Password setup could not be completed. Request a new administrator invitation or recovery link.');}
+    finally{b.disabled=false;signInBusy=false;}
   });
   $('enrol').addEventListener('click',async()=>{
     $('enrol').disabled=true;try{const r=await client.auth.mfa.enroll({factorType:'totp',friendlyName:'RRTA Control Centre'});if(r.error)throw r.error;factorId=r.data.id;
@@ -48,7 +65,7 @@
   client.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'&&active)failGate('Session ended. Sign in again.');});
   // Clear rendered data and admin session after inactivity; server additionally checks AAL and membership on every request.
   let last=Date.now();for(const event of ['pointerdown','keydown'])window.addEventListener(event,()=>{last=Date.now();},{passive:true});
-  setInterval(()=>{if(active&&Date.now()-last>15*60*1000)void signOut('Session locked after inactivity.');},15000);
+  setInterval(()=>{if((active||!$('signout').hidden)&&Date.now()-last>15*60*1000)void signOut('Session locked after inactivity.');},15000);
   window.addEventListener('pagehide',()=>{$('output').replaceChildren();});
   window.addEventListener('pageshow',e=>{if(e.persisted)void signOut('Sign in again.');});
   $('nav').addEventListener('click',e=>{const b=e.target.closest('button[data-section]');if(!b||!active)return;section=b.dataset.section;filter='';render();});
@@ -105,5 +122,16 @@
       }
       if(stamp===epoch)message('status','');
     }catch(err){if(stamp!==epoch||!active)return;out.replaceChildren();if(err.code==='42501'||err.status===401||err.status===403){await signOut('Administrator access expired or was revoked.');}else message('status','Could not load this section. Check the connection or administrator setup and retry.',true);}
+  }
+  // Never trust the link itself to grant membership; confirm the session with the database gate.
+  if(setupTokens){
+    void (async()=>{
+      const login=$('login');login.hidden=true;message('gateStatus','Checking administrator invitation…');
+      try{const r=await client.auth.setSession(setupTokens);if(r.error)throw r.error;
+        if(await rpc('rrta_control_entitled')!==true)throw Error('Unauthorised account');
+        last=Date.now();setupAuthorized=true;$('passwordSetup').hidden=false;$('signout').hidden=false;message('gateStatus','');
+      }catch{await signOut('The administrator invitation is invalid, expired or not authorised.');}
+      finally{setupTokens.access_token='';setupTokens.refresh_token='';}
+    })();
   }
 })();
