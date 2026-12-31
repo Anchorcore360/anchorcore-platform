@@ -94,3 +94,10 @@ test('control-only identity uses a private reservation and cannot become a workf
   assert.match(isolation,/before insert or update of id on public\.profiles/);
   assert.doesNotMatch(isolation,/anchorcore360@/i);
 });
+
+test('password recovery uses fixed HTTPS redirect and does not create or permit accounts',()=>{
+  assert.match(html,/id="recoverPassword" type="button"/);
+  assert.match(js,/resetPasswordForEmail\(emailField\.value\.trim\(\),\{redirectTo:'https:\/\/rrtalearningplatform\.netlify\.app\/control-centre\/'\}\)/);
+  assert.match(js,/If this email is eligible/);
+  assert.doesNotMatch(js,/signUp\(/);
+});
