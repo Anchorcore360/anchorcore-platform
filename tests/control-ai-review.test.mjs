@@ -1,0 +1,50 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {makeReviewHandler,sanitiseHealth} from '../netlify/lib/control/ai-review.mjs';
+const health={database:'Responding',private_tables:5,private_table_issues:0,enabled_admins:1,pending_password_changes:2,audit_events_7d:8,open_items:4,email:'not-for-model@example.invalid',secret:'must-not-leak'};
+const req=(method='POST',auth=true,origin)=>new Request('https://rrta.example/api/control-ai-review',{method,headers:{...(auth?{authorization:'Bearer signed.test.token-with-enough-characters'}:{}),...(origin?{origin}:{})}});
+function setup({gate=200,key='test-key',provider=200}={}){
+  const data=new Map(),calls=[];
+  const store={async set(k,v,{onlyIfNew}={}){if(onlyIfNew&&data.has(k))return {modified:false};data.set(k,v);return {modified:true};},async get(k){return data.get(k)||null;},async setJSON(k,v){data.set(k,v);}};
+  const handler=makeReviewHandler({getKey:()=>key,getStore:()=>store,now:()=>new Date('2026-12-31T12:00:00Z'),fetcher:async(url,opts)=>{
+    calls.push({url,opts});
+    if(url.includes('supabase.co'))return Response.json(health,{status:gate});
+    return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:'Review the backup schedule.'}]}]},{status:provider});
+  }});
+  return {handler,calls,data};
+}
+test('only approved numeric health fields are passed to the model',()=>{
+  const safe=sanitiseHealth(health);assert.equal(safe.private_tables,5);assert.equal(safe.email,undefined);assert.equal(safe.secret,undefined);
+  assert.throws(()=>sanitiseHealth({...health,private_tables:'injected text'}));
+});
+test('missing token or cross-origin request cannot call database or AI',async()=>{
+  const {handler,calls}=setup();assert.equal((await handler(req('POST',false))).status,401);assert.equal((await handler(req('POST',true,'https://evil.example'))).status,403);assert.equal(calls.length,0);
+});
+test('database gate rejects unauthorized user before using AI or quota',async()=>{
+  const {handler,calls,data}=setup({gate:403});assert.equal((await handler(req())).status,403);assert.equal(calls.length,1);assert.equal(data.size,0);
+});
+test('GET reads review state without paid AI request',async()=>{
+  const {handler,calls}=setup();const res=await handler(req('GET'));assert.equal(res.status,200);assert.deepEqual(await res.json(),{latest:null,dailyLimit:4,configured:true});assert.equal(calls.length,1);
+});
+test('paid review sends aggregate values only, uses bounded output and stores latest',async()=>{
+  const {handler,calls}=setup();const res=await handler(req());assert.equal(res.status,200);
+  const posted=JSON.parse(calls[1].opts.body);assert.equal(posted.store,false);assert.equal(posted.max_output_tokens,1200);assert.doesNotMatch(posted.input,/example.invalid|must-not-leak|signed.test.token/);
+  const answer=await res.json();assert.equal(answer.saved,true);assert.equal(answer.latest.report,'Review the backup schedule.');assert.equal(res.headers.get('cache-control'),'no-store');
+  const latest=await (await handler(req('GET'))).json();assert.equal(latest.latest.report,answer.latest.report);
+});
+test('no key means no paid request or quota consumed',async()=>{
+  const {handler,calls,data}=setup({key:''});assert.equal((await handler(req())).status,503);assert.equal(calls.length,1);assert.equal(data.size,0);
+});
+test('four concurrent daily review attempts maximum, fail closed',async()=>{
+  const {handler,calls}=setup();const results=await Promise.all(Array.from({length:9},()=>handler(req())));assert.equal(results.filter(x=>x.status===200).length,4);assert.equal(results.filter(x=>x.status===429).length,5);assert.equal(calls.filter(x=>x.url.includes('openai.com')).length,4);
+});
+test('AI provider limits return safe message, not raw errors',async()=>{
+  const {handler}=setup({provider:429});const response=await handler(req());assert.equal(response.status,429);assert.doesNotMatch(JSON.stringify(await response.json()),/test-key|must-not-leak/);
+});
+test('admin UI uses same-origin route and plain text rendering, not secrets',()=>{
+  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
+  const js=read('control-centre/control.js'),html=read('control-centre/index.html'),config=read('netlify.toml');
+  assert.match(js,/fetch\('\/api\/control-ai-review'/);assert.match(js,/create\('p',x.report/);assert.doesNotMatch(js,/RRTA_OPENAI_API_KEY|innerHTML/);
+  assert.match(html,/data-section="ai"/);assert.match(html,/connect-src 'self'/);assert.match(config,/connect-src 'self'/);
+});

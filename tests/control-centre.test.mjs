@@ -137,7 +137,9 @@ test('roadmap writes use optimistic concurrency and metadata-only audit',()=>{
 test('system health does not imply external monitoring or backup verification',()=>{
   assert.match(js,/point-in-time database check/);
   assert.match(js,/Live deployment status is not polled here/);
-  assert.match(js,/No live AI integration or automatic deployments/);
+  assert.match(js,/No automatic deployments/);
+  assert.match(js,/continuous monitoring, external service checks and automated repairs are not enabled/);
   assert.match(html,/data-section="health"/);
   assert.match(js,/rrta_control_system_health/);
 });
+

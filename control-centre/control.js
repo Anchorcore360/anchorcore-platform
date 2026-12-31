@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
-  const sections = {overview:'Overview',users:'User management',usage:'Usage & audit',learning:'Learning reports',policies:'Policies',security:'Security',health:'System health',development:'Development'};
+  const sections = {overview:'Overview',users:'User management',usage:'Usage & audit',learning:'Learning reports',policies:'Policies',security:'Security',health:'System health',ai:'AI security & maintenance',development:'Development'};
   const create = (tag, text, cls) => {const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const message=(id,text='',bad=false)=>{$(id).textContent=text;$(id).classList.toggle('error',bad);};
   const date=(v)=>v?new Date(v).toLocaleString('en-GB',{timeZone:'Europe/London'}):'—';
@@ -134,12 +134,41 @@
       list.replaceChildren();if(!rows.length){list.append(card('No matching items','Change the search or status filter.'));return;}
       for(const x of rows){const c=create('article',undefined,'card work-item'),head=create('div',undefined,'work-head'),info=create('div');info.append(create('h2',x.title),create('p',x.category+' · '+x.priority+' priority · '+x.status,'muted'));head.append(info,button('Edit',()=>{editor(x);edit.scrollIntoView({behavior:'smooth',block:'nearest'});}));c.append(head,create('p',x.description,'work-description'),create('p','Version '+x.version+' · Updated '+date(x.updated_at),'muted'));list.append(c);}
     }draw();
-    const c=card('Development tools','Open the existing source repositories and ChatGPT to work on selected items. No live AI integration or automatic deployments.');c.append(link('Open ChatGPT','https://chatgpt.com/'),create('p'),link('Desktop repository','https://github.com/Anchorcore360/anchorcore-platform'),create('p'),link('Mobile repository','https://github.com/Anchorcore360/rrta-mobile'));out.append(c);
+    const c=card('Development tools','Open the existing source repositories and ChatGPT to work on selected items. Use AI security & maintenance for an on-demand review. No automatic deployments.');c.append(link('Open ChatGPT','https://chatgpt.com/'),create('p'),link('Desktop repository','https://github.com/Anchorcore360/anchorcore-platform'),create('p'),link('Mobile repository','https://github.com/Anchorcore360/rrta-mobile'));out.append(c);
+  }
+  async function renderAi(out,stamp){
+    const panel=card('AI-assisted system review','Review the existing database health metrics and receive prioritised maintenance recommendations. Only aggregate counts are sent to OpenAI; no employee records, credentials, or documents. The assistant cannot change your systems.');
+    const state=create('p','Checking review availability…','muted'),report=create('div',undefined,'ai-result');
+    const run=button('Run AI review',()=>request('POST'),'primary');run.disabled=true;
+    panel.append(create('p','Up to four review attempts daily (UTC). Reviews are on demand; continuous monitoring, external service checks and automated repairs are not enabled.','muted'),run,state,report);
+    out.append(panel);
+    async function request(method){
+      if(!active||stamp!==epoch)return;
+      run.disabled=true;
+      state.textContent=method==='POST'?'Running review…':'Checking review availability…';
+      try{
+        const {data,error}=await client.auth.getSession();if(error||!data.session)throw Error('Please sign in again.');
+        const r=await fetch('/api/control-ai-review',{method,headers:{Authorization:'Bearer '+data.session.access_token},cache:'no-store'});
+        if(!active||stamp!==epoch)return;
+        if(r.status===401||r.status===403){await signOut('Administrator access expired or was revoked.');return;}
+        const dataBody=await r.json().catch(()=>({}));
+        if(!r.ok)throw Error(dataBody.error||'Review unavailable. Try again later.');
+        if(dataBody.latest){
+          const x=dataBody.latest;
+          report.replaceChildren(create('h2','Latest AI review'),create('p','Generated '+date(x.checkedAt)+' (UK) · '+x.model,'muted'),create('p',x.report,'ai-review-text'));
+        }else report.replaceChildren(create('p','No review generated yet.','muted'));
+        state.textContent=method==='POST'?(dataBody.saved===false?'Review complete, but history could not be saved.':'Review completed and saved.'):dataBody.configured?'Ready for an on-demand review.':'AI is not configured for this deployment.';
+        run.disabled=method==='GET'&&!dataBody.configured;
+      }catch(err){if(active&&stamp===epoch){state.textContent=err.message||'Review unavailable.';run.disabled=false;}}
+    }
+    await request('GET');
   }
   async function render(){
     if(!active)return;const stamp=++epoch;const page=section;const out=$('output');out.replaceChildren();$('title').textContent=sections[page];document.querySelectorAll('#nav button').forEach(b=>{if(b.dataset.section===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});message('status','Loading…');
     try{
-      if(page==='health'){
+      if(page==='ai'){
+        await renderAi(out,stamp);
+      }else if(page==='health'){
         const data=await rpc('rrta_control_system_health');if(stamp!==epoch||!active)return;
         const tiles=create('div',undefined,'tiles');
         for(const [label,value] of [['Database',data.database],['Private table checks',data.private_table_issues===0?'Pass':data.private_table_issues+' to review'],['Admin memberships enabled',data.enabled_admins],['Password changes pending',data.pending_password_changes],['Admin audit events · 7 days',data.audit_events_7d],['Open development items',data.open_items]]){
@@ -240,3 +269,4 @@
     })();
   }
 })();
+
