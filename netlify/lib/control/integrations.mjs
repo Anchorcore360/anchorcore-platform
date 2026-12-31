@@ -11,6 +11,7 @@ const directory=[
   ['github','GitHub','Anchorcore360 · desktop & mobile repositories','https://github.com/Anchorcore360/anchorcore-platform'],
   ['expo','Expo / EAS','RRTA · iOS TestFlight & Android test channels','https://expo.dev/'],
   ['apple','App Store Connect','RRTA · TestFlight','https://appstoreconnect.apple.com/'],
+  ['microsoft365','Microsoft 365','Microsoft account · productivity tools','https://www.microsoft365.com/'],
   ['openai','OpenAI','RRTA – AI Security & Maintenance','https://platform.openai.com/api-keys'],
   ['resend','Resend','Email delivery · account to confirm','https://resend.com/domains'],
   ['protrainings','Pro-Trainings','SCORM / training supplier','https://www.protrainings.uk/login'],
@@ -23,7 +24,8 @@ function accountDirectory(raw){
     const entry=Object.hasOwn(values,id)?values[id]:null;
     const email=typeof entry?.email==='string'&&entry.email.length<=254&&/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(entry.email)?entry.email:null;
     const verifiedAt=email&&typeof entry?.verifiedAt==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(entry.verifiedAt)?entry.verifiedAt:null;
-    return {id,name,workspace,url,email,verifiedAt};
+    const username=typeof entry?.username==='string'&&/^[A-Za-z0-9_.-]{1,100}$/.test(entry.username)?entry.username:null;
+    return {id,name,workspace,url,email,verifiedAt,username};
   });
 }
 async function probe(fetcher,key,url,missing){
