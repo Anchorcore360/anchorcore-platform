@@ -36,6 +36,7 @@
 .login-form .password-field .password-toggle[aria-pressed="true"] .password-eye-slash{display:block}
 .login-form .password-field .password-toggle:focus-visible{outline:2px solid #ff4051;outline-offset:2px}
 .login-form .password-field input::-ms-reveal{display:none}
+.admin-entrance{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:18px;padding:11px 12px;min-height:44px;border:1px solid rgba(213,225,235,.26);border-radius:8px;color:#d5dde4;text-decoration:none;font-size:12px;font-weight:750}.admin-entrance:hover,.admin-entrance:focus-visible{color:white;border-color:#ff4051;outline-offset:3px}.admin-entrance svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 </style></head>
 <body>
 <main class="page">
@@ -67,7 +68,7 @@
           <button id="platformLoginButton" type="submit">Sign in to platform →</button>
         </form>
         <div id="loginError" class="login-error hidden" role="alert"></div>
-        <p class="sub">Forgot your password? Contact your training administrator to request a reset.</p><div class="trust">Integrity Breeds Trust</div><div role="note" style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(213,225,235,.18);font-size:11px;line-height:1.5;color:#c3cdd6;text-align:center"><strong style="font-size:10px;letter-spacing:.07em;display:block;margin-bottom:4px">AUTHORISED ACCESS ONLY</strong>This system is intended for authorised Rapid Response users only and contains confidential business and personal information. Unauthorised access or misuse is prohibited and may result in disciplinary or legal action.</div>
+        <p class="sub">Forgot your password? Contact your training administrator to request a reset.</p><a class="admin-entrance" href="/control-centre/"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11zM9 12l2 2 4-4"/></svg>System administrator login</a><div class="trust">Integrity Breeds Trust</div><div role="note" style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(213,225,235,.18);font-size:11px;line-height:1.5;color:#c3cdd6;text-align:center"><strong style="font-size:10px;letter-spacing:.07em;display:block;margin-bottom:4px">AUTHORISED ACCESS ONLY</strong>This system is intended for authorised Rapid Response users only and contains confidential business and personal information. Unauthorised access or misuse is prohibited and may result in disciplinary or legal action.</div>
       </div>
     </div>
   </section>
