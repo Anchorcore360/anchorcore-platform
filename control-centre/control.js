@@ -237,6 +237,24 @@
     }
     await request('GET');
   }
+  async function renderInvoices(out,stamp,costs){
+    const c=card('Invoice library','Private supplier PDFs · maximum 3 MB. Verified administrator access required. Uploaded documents are not automatically treated as paid charges.');
+    const status=create('p','','muted'),list=create('div'),supplier=create('select'),invoiceDate=create('input'),file=create('input');
+    supplier.setAttribute('aria-label','Invoice supplier');
+    for(const x of [...costs,{id:'other',name:'Other'}]){const o=create('option',x.name);o.value=x.id;supplier.append(o);}
+    invoiceDate.type='date';invoiceDate.value=day(new Date());invoiceDate.setAttribute('aria-label','Invoice date');
+    file.type='file';file.accept='application/pdf,.pdf';file.setAttribute('aria-label','Invoice PDF');
+    const name=id=>costs.find(x=>x.id===id)?.name||'Other';
+    const call=async(method,body,id)=>{
+      const {data}=await client.auth.getSession();if(!data.session)throw Error('Sign in to manage invoices.');
+      const r=await fetch('/api/control-invoices'+(id?'?id='+encodeURIComponent(id):''),{method,headers:{Authorization:'Bearer '+data.session.access_token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store'});
+      const x=await r.json();if(!r.ok)throw Error(x.error||'Invoice request failed.');return x;
+    };
+    const refresh=async()=>{const x=await call('GET');if(!active||stamp!==epoch)return;list.replaceChildren(create('p',x.total+' invoice(s) · latest 100','muted'),table(['Supplier','Invoice date','File','Download'],x.records.map(r=>[name(r.supplier),r.date,r.name,button('Download',async()=>{try{const result=await call('GET',null,r.id);if(!active||stamp!==epoch)return;const bytes=Uint8Array.from(atob(result.file),c=>c.charCodeAt(0));const u=URL.createObjectURL(new Blob([bytes],{type:'application/pdf'}));const a=create('a');a.href=u;a.download=result.name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}catch(e){status.textContent=e.message;}})])));};
+    const upload=button('Upload PDF',async()=>{upload.disabled=true;try{const f=file.files[0];if(!f||f.size>3*1024*1024)throw Error('Choose a PDF up to 3 MB.');const bits=new Uint8Array(await f.arrayBuffer());let str='';for(let i=0;i<bits.length;i+=8192)str+=String.fromCharCode(...bits.subarray(i,i+8192));await call('POST',{supplier:supplier.value,date:invoiceDate.value,name:f.name,file:btoa(str)});file.value='';status.textContent='Invoice saved.';await refresh();}catch(e){status.textContent=e.message;}finally{upload.disabled=false;}});
+    upload.disabled=true;c.append(supplier,invoiceDate,file,upload,status,list);out.append(c);
+    try{await refresh();upload.disabled=false;}catch(e){status.textContent=e.message;}
+  }
   async function renderIntegrations(out,stamp){
     const {data,error}=await client.auth.getSession();if(error)throw error;
     if(!data.session?.access_token)throw Object.assign(Error('Administrator sign-in required'),{status:401});
@@ -244,9 +262,12 @@
     if(!response.ok)throw Object.assign(Error('Connection check unavailable'),{status:response.status});
     const result=await response.json();if(stamp!==epoch||!active)return;
     out.append(create('p','Checked '+date(result.checkedAt)+' · Read-only checks. Refresh to run again. No emails or AI generations are triggered. API keys and billing settings stay in provider dashboards.','muted'));
-    const allowed=new Set(['https://supabase.com/dashboard/project/qgbpotjqggeodxqcwkgj','https://app.netlify.com/projects/rrtalearningplatform/deploys','https://platform.openai.com/api-keys','https://resend.com/domains','https://github.com/Anchorcore360/anchorcore-platform','https://github.com/Anchorcore360/rrta-mobile','https://expo.dev/','https://appstoreconnect.apple.com/','https://www.protrainings.uk/login','https://app.staffologyhr.co.uk/portal/','https://www.microsoft365.com/']);
+    const allowed=new Set(['https://supabase.com/dashboard/project/qgbpotjqggeodxqcwkgj','https://app.netlify.com/projects/rrtalearningplatform/deploys','https://platform.openai.com/api-keys','https://resend.com/domains','https://github.com/Anchorcore360/anchorcore-platform','https://github.com/Anchorcore360/rrta-mobile','https://expo.dev/','https://appstoreconnect.apple.com/','https://www.protrainings.uk/login','https://app.staffologyhr.co.uk/portal/','https://www.microsoft365.com/','https://chatgpt.com/','https://supabase.com/pricing','https://www.netlify.com/pricing/','https://expo.dev/pricing','https://developer.apple.com/programs/','https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus','https://platform.openai.com/settings/organization/billing/overview']);
     out.append(create('h2','Service account directory','section-title'),create('p','Confirmed account details only; unconfirmed accounts are labelled. Links open the provider’s own portal; sign in there if required. No passwords or API keys.','muted'));
     out.append(table(['Service','Project / workspace','Account email / username','Access'],(result.accounts||[]).map(x=>[x.name,x.workspace,[x.email||'Email not confirmed',x.username?'Username: '+x.username:null,x.verifiedAt?'Confirmed '+x.verifiedAt:null].filter(Boolean).join(' · '),allowed.has(x.url)?link('Open / sign in',x.url):'—'])));
+    out.append(create('h2','Service costs & invoices','section-title'),create('p','Pricing reference as of 31 December 2026. Not live invoices; prices may exclude taxes, credits and overages. No combined total until actual costs are confirmed.','muted'));
+    out.append(table(['Service','Cost / budget','Evidence','Notes','Pricing / account'],(result.costs||[]).map(x=>[x.name,x.amount,x.status,x.detail,allowed.has(x.sourceUrl)?link('View pricing / billing',x.sourceUrl):allowed.has(x.url)?link('Open account',x.url):'—'])));
+    await renderInvoices(out,stamp,result.costs||[]);
     out.append(create('h2','Connection checks','section-title'));
     out.append(table(['Service','Purpose','Status','Connection check','Manage'],result.services.map(x=>[x.name,x.purpose,create('span',x.status,'ai-check-status '+(x.status==='Verified'?'pass':['Dashboard','Manual check'].includes(x.status)?'info':'review')),x.detail,allowed.has(x.url)?link('Open dashboard',x.url):'—'])));
   }

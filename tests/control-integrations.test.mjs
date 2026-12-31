@@ -51,7 +51,7 @@ test('rejected or rate-limited provider requests not labeled verified',async()=>
 test('directory exposes only validated account email and fixed links to entitled admin',async()=>{
   const handler=makeIntegrationsHandler({fetcher:async()=>Response.json(true),getEnv:name=>name==='RRTA_SERVICE_ACCOUNT_DIRECTORY'?JSON.stringify({github:{email:'owner@example.org',verifiedAt:'2026-12-31',password:'hidden-password',url:'https://evil.example'},expo:{email:'invalid email',username:'example_admin'},microsoft365:{email:'office@example.org',username:'<invalid>'},unknown:{email:'hidden@example.org'}}):''});
   const body=await(await handler(request())).json();
-  assert.equal(body.accounts.length,10);
+  assert.equal(body.accounts.length,11);
   const github=body.accounts.find(x=>x.id==='github');
   assert.equal(github.email,'owner@example.org');
   assert.equal(github.verifiedAt,'2026-12-31');
@@ -63,4 +63,10 @@ test('directory exposes only validated account email and fixed links to entitled
   assert.equal(office.username,null);
   assert.equal(office.url,'https://www.microsoft365.com/');
   assert.doesNotMatch(JSON.stringify(body),/hidden|evil.example/);
+});
+
+test('cost register distinguishes budgets, price references and missing invoices',async()=>{
+  const {handler}=mock();const b=await(await handler(request())).json();
+  assert.equal(b.costs.length,11);assert.equal(b.costs.find(x=>x.id==='openai').status,'Budget limit · user configured');
+  assert.match(b.costs.find(x=>x.id==='chatgpt').detail,/API billed separately/);assert.equal(b.costs.find(x=>x.id==='github').amount,'Not confirmed');
 });

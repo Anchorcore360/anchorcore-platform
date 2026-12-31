@@ -12,6 +12,7 @@ const directory=[
   ['expo','Expo / EAS','RRTA · iOS TestFlight & Android test channels','https://expo.dev/'],
   ['apple','App Store Connect','RRTA · TestFlight','https://appstoreconnect.apple.com/'],
   ['microsoft365','Microsoft 365','Microsoft account · productivity tools','https://www.microsoft365.com/'],
+  ['chatgpt','ChatGPT Plus','Personal subscription · development','https://chatgpt.com/'],
   ['openai','OpenAI','RRTA – AI Security & Maintenance','https://platform.openai.com/api-keys'],
   ['resend','Resend','Email delivery · account to confirm','https://resend.com/domains'],
   ['protrainings','Pro-Trainings','SCORM / training supplier','https://www.protrainings.uk/login'],
@@ -28,6 +29,21 @@ function accountDirectory(raw){
     return {id,name,workspace,url,email,verifiedAt,username};
   });
 }
+// A dated register of plan evidence, not live invoices or spending. Do not total
+// mixed currencies, quoted costs, budgets or shared-account prices.
+const costInfo={
+  supabase:['From $25/month','Published base · Pro confirmed','Organisation plan, shared project costs and extras may apply.','https://supabase.com/pricing'],
+  netlify:['From $20/month','Published base · Pro confirmed','Team plan; credit tier, top-ups and RRTA allocation not verified.','https://www.netlify.com/pricing/'],
+  expo:['Not confirmed','Plan not confirmed','Published Free $0, Starter $19/month, Production $199/month; usage extra on paid plans.','https://expo.dev/pricing'],
+  apple:['$99/year','Published reference','Apple Developer Program published US annual fee; actual UK amount and renewal date not confirmed.','https://developer.apple.com/programs/'],
+  chatgpt:['$20/month','Published reference · Plus','Actual local subscription fee and any extra credits not confirmed; API billed separately.','https://help.openai.com/en/articles/6950777-what-is-chatgpt-plus'],
+  openai:['$5/month','Budget limit · user configured','Project limit shown on 31 Dec; not actual usage or a guaranteed exact cutoff.','https://platform.openai.com/settings/organization/billing/overview'],
+  protrainings:['£6,000/year','Previously reported quote','Not an invoice or confirmed contract; verify with supplier.',null]
+};
+const costRegister=()=>directory.map(([id,name,,url])=>{
+  const [amount,status,detail,sourceUrl]=costInfo[id]||['Not confirmed','Invoice required','Actual billing and renewal details not available.',null];
+  return {id,name,amount,status,detail,sourceUrl,url,asOf:'2026-12-31'};
+});
 async function probe(fetcher,key,url,missing){
   if(!key)return ['Not in Netlify',missing];
   try{
@@ -60,7 +76,7 @@ export function makeIntegrationsHandler({fetcher=fetch,getEnv,now=()=>new Date()
       probe(fetcher,key('RRTA_OPENAI_API_KEY'),'https://api.openai.com/v1/models','AI review key is not available to this deployed function.'),
       probe(fetcher,key('RRTA_RESEND_API_KEY')||key('RESEND_API_KEY'),'https://api.resend.com/domains','No Resend API credential available to this function. Email may use Supabase SMTP; check Auth email settings.')
     ]);
-    return json({checkedAt:now().toISOString(),accounts:accountDirectory(key('RRTA_SERVICE_ACCOUNT_DIRECTORY')),services:[
+    return json({checkedAt:now().toISOString(),accounts:accountDirectory(key('RRTA_SERVICE_ACCOUNT_DIRECTORY')),costs:costRegister(),services:[
       row('supabase','Supabase','Database & authentication','Verified','Protected administrator database request succeeded; not a full database or backup audit.','https://supabase.com/dashboard/project/qgbpotjqggeodxqcwkgj'),
       row('netlify','Netlify','Website & functions','Verified','This deployed diagnostic function is responding; not a check of all deployments.','https://app.netlify.com/projects/rrtalearningplatform/deploys'),
       row('openai','OpenAI','AI security & maintenance',...openai,'https://platform.openai.com/api-keys'),
